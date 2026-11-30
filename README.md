@@ -88,7 +88,9 @@ rien n'est envoyé sur un serveur.
   par-dessus un scan, avec la position en millimètres. Images : qualité JPEG
   estimée, qualités différentes sur une même page, niveau d'erreur de
   recompression (ELA, images JPEG seulement) et aplats parfaitement lisses sur
-  un papier numérisé grainé, avec une carte de chaleur dans le compte rendu.
+  un papier numérisé grainé, avec une carte de chaleur dans le compte rendu ;
+  pages issues d'une capture d'écran ou d'un rendu numérique (aucun grain,
+  résolution et définition d'écran, lettres lissées à franges colorées).
   Chaque indice est documenté avec sa valeur brute ; l'absence d'indice ne
   garantit pas l'authenticité, leur présence n'est pas une preuve de fraude.
 - Interface en 8 langues : français, anglais, allemand, espagnol, italien,

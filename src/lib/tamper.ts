@@ -91,6 +91,8 @@ export interface ImageAnalysis {
   height: number;
   /** Qualité JPEG estimée (tables de quantification), si l'image est en JPEG. */
   quality?: number;
+  /** Résolution d'affichage dans la page (points par pouce). */
+  dpi?: number;
   /** Part de l'image couverte par des zones anormales (0–1). */
   ratio: number;
   /** Zones anormales, en fractions de l'image (0–1, origine en haut à gauche). */
@@ -160,11 +162,19 @@ export async function structuralAnalysis(bytes: Uint8Array): Promise<AnalysisPar
   }
 
   // 4. Métadonnées XMP : historique et sessions.
-  const events = [...raw.matchAll(/stEvt:action>\s*([^<]+)</g)].map((m) => m[1].trim());
-  const whens = [...raw.matchAll(/stEvt:when>\s*([^<]+)</g)].map((m) => m[1].trim());
-  const softs = [...raw.matchAll(/stEvt:softwareAgent>\s*([^<]+)</g)].map((m) => m[1].trim());
-  if (/xmpMM:History/.test(raw) || events.length) {
-    const raw_lines = events.map((a, i) => `${a}${whens[i] ? " @ " + whens[i] : ""}${softs[i] ? " (" + softs[i] + ")" : ""}`);
+  // Historique XMP : chaque événement (rdf:li) est lu en entier, pour garder action, date et logiciel alignés.
+  const evField = (item: string, k: string) => (new RegExp(`<stEvt:${k}>\\s*([^<]*?)\\s*<`).exec(item)?.[1] ?? new RegExp(`stEvt:${k}\\s*=\\s*"([^"]*)"`).exec(item)?.[1])?.trim();
+  const raw_lines: string[] = [];
+  for (const hist of raw.matchAll(/<xmpMM:History>([\s\S]*?)<\/xmpMM:History>/g)) {
+    for (const li of hist[1].matchAll(/<rdf:li\b([\s\S]*?)(?:\/>|<\/rdf:li>)/g)) {
+      const action = evField(li[1], "action");
+      if (!action) continue;
+      const when = evField(li[1], "when");
+      const soft = evField(li[1], "softwareAgent");
+      raw_lines.push(`${action}${when ? " @ " + when : ""}${soft ? " (" + soft + ")" : ""}`);
+    }
+  }
+  if (/xmpMM:History/.test(raw)) {
     // Dédoublonnage des lignes identiques consécutives avec leur nombre.
     const lines: string[] = [];
     for (const l of raw_lines) {
@@ -174,7 +184,7 @@ export async function structuralAnalysis(bytes: Uint8Array): Promise<AnalysisPar
       else lines.push(l);
     }
     add("notice", t("Historique de modifications dans les métadonnées"), t("Les métadonnées XMP conservent une trace des éditions successives."), lines.join("  |  ") || t("historique présent"));
-    note(t("Événements XMP (xmpMM:History)"), lines.join("  |  "));
+    if (lines.length) note(t("Événements XMP (xmpMM:History)"), lines.join("  |  "));
   }
   if (/xmpMM:DerivedFrom/.test(raw)) {
     add("notice", t("Dérivé d'un autre document"), t("Les métadonnées indiquent que ce fichier dérive d'un document antérieur (xmpMM:DerivedFrom)."), xmp(raw, "stRef:documentID") ?? t("référence présente"));
@@ -390,7 +400,7 @@ export async function buildIntegrityReportPdf(fileName: string, report: Integrit
           p: im.page,
           w: im.width,
           h: im.height,
-          q: im.quality ? t(", qualité JPEG {q}", { q: im.quality }) : "",
+          q: (im.quality ? t(", qualité JPEG {q}", { q: im.quality }) : "") + (im.dpi ? t(", {dpi} ppp", { dpi: im.dpi }) : ""),
           k: im.zones.length,
           r: (im.ratio * 100).toFixed(1),
         }),

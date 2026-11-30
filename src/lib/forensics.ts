@@ -1,7 +1,7 @@
 import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, type PDFObject } from "pdf-lib";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IDENTITY, apply, mul, type Matrix } from "./pdfContent";
-import { imageCandidate, type Candidate } from "./compress";
+import { imageCandidate, imageDisplaySizes, type Candidate } from "./compress";
 import { finalizeReport, structuralAnalysis, type AnalysisParts, type Finding, type ImageAnalysis, type IntegrityReport, type Severity } from "./tamper";
 import { t } from "../i18n";
 
@@ -402,6 +402,38 @@ export interface BlockStats {
   noise: Float32Array;
   /** Luminance moyenne (0–255). */
   mean: Float32Array;
+  /** Chroma médiane (max − min des canaux) sur les contours nets et sur les fonds clairs unis. */
+  fringe?: { edge: number; flat: number };
+}
+
+/** Définitions d'écran courantes (paires exactes, pour ne pas confondre avec les tailles de photo). */
+const SCREEN_PAIRS = new Set(
+  [
+    [1024, 768], [1280, 720], [1280, 800], [1280, 1024], [1360, 768], [1366, 768], [1440, 900], [1536, 864], [1600, 900], [1680, 1050],
+    [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [2560, 1600], [2880, 1800], [3024, 1964], [3440, 1440], [3456, 2234], [3840, 2160],
+  ].flatMap(([w, h]) => [`${w}x${h}`, `${h}x${w}`]),
+);
+
+/**
+ * Signaux d'une image d'écran (capture ou rendu numérique) plutôt que d'un scan.
+ * Il faut l'absence de grain de papier ET au moins un autre signal, pour ne
+ * pas confondre avec un scan simplement nettoyé.
+ */
+export function screenSignals(o: { stats: BlockStats; width: number; height: number; dpi?: number }): { likely: boolean; signals: string[] } {
+  const s = o.stats;
+  const light: number[] = [];
+  for (let i = 0; i < s.cols * s.rows; i++) if (s.mean[i] > 200 && s.grad[i] < 6) light.push(s.noise[i]);
+  const grain = median(light);
+  const noGrain = light.length > 50 && grain < 0.35;
+  const lowDpi = o.dpi !== undefined && o.dpi > 0 && o.dpi < 110;
+  const screenSize = SCREEN_PAIRS.has(`${o.width}x${o.height}`);
+  const fringe = !!s.fringe && s.fringe.flat < 8 && s.fringe.edge - s.fringe.flat > 20;
+  const signals: string[] = [];
+  if (noGrain) signals.push(t("aucun grain de papier (bruit médian {n})", { n: grain.toFixed(2) }));
+  if (lowDpi) signals.push(t("résolution d'écran ({dpi} ppp)", { dpi: o.dpi! }));
+  if (screenSize) signals.push(t("dimensions d'écran ({w} × {h} px)", { w: o.width, h: o.height }));
+  if (fringe) signals.push(t("lettres lissées à franges colorées, typiques de l'affichage à l'écran"));
+  return { likely: noGrain && (lowDpi || screenSize || fringe), signals };
 }
 
 export interface Zone {
@@ -614,6 +646,16 @@ export async function analyzeDocument(bytes: Uint8Array, o: DeepOptions = {}): P
       }
     }
 
+    // Taille affichée de chaque image (résolution, part de la page couverte).
+    let shownSizes = new Map<PDFRef, { w: number; h: number }>();
+    try {
+      shownSizes = imageDisplaySizes(doc);
+    } catch {
+      /* contenu illisible : pas de résolution */
+    }
+    const screens: string[] = [];
+    const screenPages = new Set<number>();
+
     // Pixels (navigateur seulement).
     const images: ImageAnalysis[] = [];
     for (const [k, im] of imgs.entries()) {
@@ -643,7 +685,19 @@ export async function analyzeDocument(bytes: Uint8Array, o: DeepOptions = {}): P
         kind: z.kind === "ela" ? t("recompression") : t("aplat lisse"),
       }));
       const heatmap = zones.length ? await res.heatmap(zones, flags) : undefined;
-      images.push({ page: im.page, width: W, height: H, quality, ratio, zones: zoneFr, heatmap });
+      const shown = shownSizes.get(im.ref);
+      const dpi = shown && shown.w > 0 ? Math.round(W / (shown.w / 72)) : undefined;
+      images.push({ page: im.page, width: W, height: H, quality, dpi, ratio, zones: zoneFr, heatmap });
+
+      // Capture d'écran ou rendu numérique : seulement pour une image qui couvre la page.
+      const size = doc.getPage(im.page - 1)?.getSize();
+      if (shown && size && (shown.w * shown.h) / (size.width * size.height) >= 0.4) {
+        const sc = screenSignals({ stats: res.stats, width: W, height: H, dpi });
+        if (sc.likely) {
+          screens.push(t("p. {n}, image {w} × {h} px : {list}", { n: im.page, w: W, h: H, list: sc.signals.join(" ; ") }));
+          screenPages.add(im.page);
+        }
+      }
       if (zones.length) {
         const smooth = zones.some((z) => z.kind === "smooth");
         parts.findings.push({
@@ -668,6 +722,22 @@ export async function analyzeDocument(bytes: Uint8Array, o: DeepOptions = {}): P
       }
     }
     parts.images = images;
+    if (screens.length && screenPages.size < doc.getPageCount()) {
+      // Quelques pages rendues dans un document par ailleurs vectoriel : annexes, cartes, schémas.
+      parts.findings.push({
+        severity: "info",
+        title: t("Pages issues d'un rendu numérique"),
+        detail: t("Certaines pages sont des images d'écran ou des rendus numériques (captures, cartes, schémas) au milieu d'un document par ailleurs numérique. Fréquent dans les rapports ; elles ne conservent pas de trace d'édition propre."),
+        evidence: screens.slice(0, 12).join("  |  "),
+      });
+    } else if (screens.length) {
+      parts.findings.push({
+        severity: "notice",
+        title: t("Page issue d'une capture d'écran ou d'un rendu numérique"),
+        detail: t("La page est une image sans aucun grain de papier et présente des caractéristiques d'écran : ce n'est pas un scan. Une capture efface toutes les traces d'édition du fichier d'origine, et une retouche faite avant la capture n'est plus décelable. À vérifier si le document devrait être un original numérique (facture ou devis émis par un logiciel)."),
+        evidence: screens.slice(0, 12).join("  |  "),
+      });
+    }
   }
 
   return finalizeReport(parts);

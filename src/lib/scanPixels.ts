@@ -70,7 +70,8 @@ export const pixelAnalyzer: PixelAnalyzer = async (c) => {
   const canvas = await draw(c);
   if (!canvas) return undefined;
   const n = w * h;
-  const L = luma(ctx2d(canvas).getImageData(0, 0, w, h).data, n);
+  const rgba = ctx2d(canvas).getImageData(0, 0, w, h).data;
+  const L = luma(rgba, n);
 
   // Recompression JPEG à qualité connue, puis relecture.
   const bmp = await createImageBitmap(await toBlob(canvas, "image/jpeg", ELA_QUALITY));
@@ -101,6 +102,27 @@ export const pixelAnalyzer: PixelAnalyzer = async (c) => {
       count[b]++;
     }
   }
+  // Chroma sur les contours nets et sur les fonds clairs unis (une ligne et une colonne sur deux).
+  const edgeHist = new Uint32Array(256);
+  const flatHist = new Uint32Array(256);
+  for (let y = 0; y + 1 < h; y += 2) {
+    for (let x = 0; x + 1 < w; x += 2) {
+      const i = y * w + x;
+      const g = Math.abs(L[i + 1] - L[i]) + Math.abs(L[i + w] - L[i]);
+      const k = i * 4;
+      const chroma = Math.max(rgba[k], rgba[k + 1], rgba[k + 2]) - Math.min(rgba[k], rgba[k + 1], rgba[k + 2]);
+      if (g > 80) edgeHist[chroma]++;
+      else if (g < 4 && L[i] > 200) flatHist[chroma]++;
+    }
+  }
+  const histMedian = (hist: Uint32Array) => {
+    const total = hist.reduce((a, v) => a + v, 0);
+    let acc = 0;
+    for (let v = 0; v < 256; v++) if ((acc += hist[v]) * 2 >= total) return v;
+    return 0;
+  };
+  const fringe = { edge: histMedian(edgeHist), flat: histMedian(flatHist) };
+
   for (let b = 0; b < nb; b++) {
     const k = count[b] || 1;
     mean[b] /= k;
@@ -108,7 +130,7 @@ export const pixelAnalyzer: PixelAnalyzer = async (c) => {
     grad[b] /= k;
     noise[b] /= k;
   }
-  const stats: BlockStats = { cols, rows, ela, grad, noise, mean };
+  const stats: BlockStats = { cols, rows, ela, grad, noise, mean, fringe };
 
   const heatmap = async (zones: Zone[], flags: Uint8Array): Promise<Uint8Array | undefined> => {
     const scale = Math.min(1, HEATMAP_WIDTH / w);

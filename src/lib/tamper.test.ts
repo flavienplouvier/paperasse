@@ -60,6 +60,18 @@ describe("détection des traces de modification", () => {
     expect(f?.evidence).toContain("saved");
   });
 
+  it("garde action, date et logiciel alignés dans l'historique XMP (formes élément et attribut)", async () => {
+    const raw = `%PDF
+<xmpMM:History><rdf:Seq>
+<rdf:li stEvt:action="created" stEvt:when="2026-09-30T18:14:37+02:00" stEvt:softwareAgent="Scanner"/>
+<rdf:li rdf:parseType="Resource"><stEvt:action>converted</stEvt:action><stEvt:parameters>x</stEvt:parameters></rdf:li>
+<rdf:li rdf:parseType="Resource"><stEvt:action>edited</stEvt:action><stEvt:when>2026-11-25T11:45:27+01:00</stEvt:when></rdf:li>
+</rdf:Seq></xmpMM:History>
+%%EOF`;
+    const f = (await analyzeIntegrity(bytesOf(raw))).findings.find((x) => x.title.includes("Historique"));
+    expect(f?.evidence).toBe("created @ 2026-09-30T18:14:37+02:00 (Scanner)  |  converted  |  edited @ 2026-11-25T11:45:27+01:00");
+  });
+
   it("produit un compte rendu PDF lisible", async () => {
     const r = await analyzeIntegrity(bytesOf("%PDF-1.7\n/CreationDate (D:20260101120000Z)\n/ModDate (D:20261130200000Z)\ntrailer<</ID [<AA> <BB>]>>\n%%EOF\n"));
     const pdf = await buildIntegrityReportPdf("devis.pdf", r);

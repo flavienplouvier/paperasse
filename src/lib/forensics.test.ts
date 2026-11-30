@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { analyzeDocument, compositionFindings, flagBlocks, jpegQuality, pageComposition, type BlockStats } from "./forensics";
+import { analyzeDocument, compositionFindings, flagBlocks, jpegQuality, pageComposition, screenSignals, type BlockStats } from "./forensics";
 
 const STD = [
   16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109,
@@ -149,6 +149,23 @@ describe("analyse des scans", () => {
     for (let r = 5; r < 9; r++) for (let c = 5; c < 9; c++) s.ela[r * cols + c] = 30;
     expect(flagBlocks(s).zones.length).toBe(1);
     expect(flagBlocks(s, { ela: false }).zones).toEqual([]);
+  });
+
+  it("reconnaît une capture d'écran, pas un scan nettoyé ni un scan grainé", () => {
+    const page = (noise: number, fringe?: { edge: number; flat: number }): BlockStats => {
+      const n = 1600;
+      return { cols: 40, rows: 40, ela: new Float32Array(n), grad: new Float32Array(n).fill(1), noise: new Float32Array(n).fill(noise), mean: new Float32Array(n).fill(250), fringe };
+    };
+    // Capture collée à 72 ppp : aucun grain + résolution d'écran.
+    expect(screenSignals({ stats: page(0), width: 1240, height: 1754, dpi: 72 }).likely).toBe(true);
+    // Capture plein écran : dimensions d'écran.
+    expect(screenSignals({ stats: page(0), width: 1920, height: 1080, dpi: 200 }).signals.join()).toMatch(/1920 × 1080/);
+    // Lissage ClearType à franges colorées.
+    expect(screenSignals({ stats: page(0, { edge: 60, flat: 0 }), width: 2480, height: 3508, dpi: 300 }).likely).toBe(true);
+    // Scan nettoyé (fond blanc pur) à 300 ppp : un seul signal, pas une capture.
+    expect(screenSignals({ stats: page(0), width: 2480, height: 3508, dpi: 300 }).likely).toBe(false);
+    // Scan grainé à basse résolution : pas une capture.
+    expect(screenSignals({ stats: page(3), width: 1240, height: 1754, dpi: 100 }).likely).toBe(false);
   });
 
   it("ne voit pas d'aplat sur un scan au fond saturé (papier blanc pur partout)", () => {
