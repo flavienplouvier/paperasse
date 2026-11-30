@@ -1,6 +1,5 @@
 import {
   PDFCheckBox,
-  PDFDocument,
   PDFDropdown,
   PDFOptionList,
   PDFRadioGroup,
@@ -8,6 +7,7 @@ import {
 } from "pdf-lib";
 import { compatFontkit, withPreferredFont } from "./fontkitCompat";
 import { fontBytes, getFont } from "./fonts";
+import { loadPdf } from "./loadPdf";
 
 export type FormField =
   | { kind: "text"; name: string; value: string; multiline: boolean; readOnly: boolean }
@@ -18,7 +18,7 @@ export type FormField =
 export type FormValues = Record<string, string | boolean>;
 
 export async function readFormFields(bytes: Uint8Array): Promise<FormField[]> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   const fields: FormField[] = [];
   for (const f of doc.getForm().getFields()) {
     const name = f.getName();
@@ -45,7 +45,7 @@ export async function readFormFields(bytes: Uint8Array): Promise<FormField[]> {
  * `fontKey` permet d'utiliser une police couvrant des caractères hors latin.
  */
 export async function fillForm(bytes: Uint8Array, values: FormValues, fontKey?: string): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   doc.registerFontkit(compatFontkit);
   const form = doc.getForm();
   for (const [name, value] of Object.entries(values)) {

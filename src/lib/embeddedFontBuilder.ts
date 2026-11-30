@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import type { PDFPageProxy } from "./pdfjs";
 import { findFontDict, fontCodeMap, type EmbeddedFont } from "./embeddedFonts";
 import { findAlternates } from "./fontAlternates";
+import { loadPdf } from "./loadPdf";
 
 interface PdfjsFont {
   name?: string;
@@ -37,7 +38,7 @@ const registered = new Map<string, string>();
 function loadDoc(bytes: Uint8Array): Promise<PDFDocument> {
   let p = docs.get(bytes);
   if (!p) {
-    p = PDFDocument.load(bytes, { updateMetadata: false });
+    p = loadPdf(bytes);
     docs.set(bytes, p);
   }
   return p;

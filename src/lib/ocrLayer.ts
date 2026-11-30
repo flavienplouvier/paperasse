@@ -1,5 +1,4 @@
 import {
-  PDFDocument,
   type PDFFont,
   StandardFonts,
   TextRenderingMode,
@@ -14,6 +13,7 @@ import {
   showText,
 } from "pdf-lib";
 import type { Point } from "./types";
+import { loadPdf } from "./loadPdf";
 
 /**
  * Mot reconnu par l'OCR, déjà converti dans l'espace PDF de sa page :
@@ -48,7 +48,7 @@ function encodable(font: PDFFont, text: string): string {
  * comme les PDF « avec reconnaissance de texte » des scanners et d'Acrobat.
  */
 export async function addInvisibleText(bytes: Uint8Array, pages: Map<number, OcrWord[]>): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const all = doc.getPages();
   for (const [index, words] of pages) {

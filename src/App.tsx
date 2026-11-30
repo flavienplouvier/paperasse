@@ -52,6 +52,7 @@ import { LanguagePicker } from "./components/LanguagePicker";
 import { initialLanguage } from "./lib/language";
 import { msg, setLocale, t, tn, useLocale, type Locale } from "./i18n";
 import { buildFileName, isoDate, loadNamePrefs } from "./lib/fileName";
+import { loadPdf } from "./lib/loadPdf";
 
 /** Écran de numérisation chargé à la demande (caméra, détection, nettoyage). */
 const Scanner = lazy(() => import("./components/Scanner"));
@@ -148,7 +149,7 @@ const ADD_ACCEPT = { pdf: "application/pdf,.pdf", image: "image/*", any: "applic
 
 async function canRewrite(bytes: Uint8Array): Promise<boolean> {
   try {
-    await PDFDocument.load(bytes, { updateMetadata: false });
+    await loadPdf(bytes);
     return true;
   } catch {
     return false;

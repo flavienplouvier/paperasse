@@ -2,6 +2,7 @@ import { PDFDocument, degrees } from "pdf-lib";
 import { newId } from "./types";
 import { normalizeRotation } from "./geometry";
 import { t } from "../i18n";
+import { loadPdf } from "./loadPdf";
 
 export interface PagesResult {
   bytes: Uint8Array;
@@ -9,7 +10,7 @@ export interface PagesResult {
 }
 
 async function load(bytes: Uint8Array): Promise<PDFDocument> {
-  return PDFDocument.load(bytes, { updateMetadata: false });
+  return loadPdf(bytes);
 }
 
 /**

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { PDFDocument } from "pdf-lib";
 import {
   addHeaderFooter,
   addPageNumbers,
@@ -11,6 +10,7 @@ import { COMPRESSION_LEVELS, compressPdf, formatSize, type CompressionLevel } fr
 import { canvasEncoder } from "../lib/imageEncoder";
 import { Icon } from "./Icon";
 import { msg, t, tn, useLocale } from "../i18n";
+import { loadPdf } from "../lib/loadPdf";
 
 export type DocTab = "numbers" | "headers" | "watermark" | "properties" | "compress";
 
@@ -58,7 +58,7 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
   // Propriétés
   const [props, setProps] = useState({ title: "", author: "", subject: "", keywords: "" });
   useEffect(() => {
-    PDFDocument.load(bytes, { updateMetadata: false })
+    loadPdf(bytes)
       .then((d) =>
         setProps({
           title: d.getTitle() ?? "",
@@ -111,7 +111,7 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
         });
       } else {
         await onApply(t("Propriétés…"), async (b) => {
-          const d = await PDFDocument.load(b, { updateMetadata: false });
+          const d = await loadPdf(b);
           d.setTitle(props.title);
           d.setAuthor(props.author);
           d.setSubject(props.subject);

@@ -22,6 +22,7 @@ import type { Annotation, Point, ShapeAnnotation, TextAnnotation } from "./types
 import { addScaled, arrowHead, hexToRgb01, normalizeRotation, screenAxes, shapeBox } from "./geometry";
 import { fontBytes, getFont } from "./fonts";
 import { t } from "../i18n";
+import { loadPdf } from "./loadPdf";
 
 export const LINE_HEIGHT = 1.25;
 
@@ -380,7 +381,7 @@ export async function exportPdf(
   annotations: Annotation[],
   options: { flattenForms?: boolean } = {},
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   doc.registerFontkit(compatFontkit);
   doc.setProducer("Paperasse PDF");
   doc.setModificationDate(new Date());

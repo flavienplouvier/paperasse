@@ -12,6 +12,7 @@ import {
 } from "pdf-lib";
 import { IDENTITY, mul, parseOps, type Matrix } from "./pdfContent";
 import { currentLocale, msg, t } from "../i18n";
+import { loadPdf } from "./loadPdf";
 
 /**
  * Compression d'un PDF, entièrement sur l'appareil.
@@ -309,7 +310,7 @@ export async function compressPdf(
   encode?: ImageEncoder,
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ bytes: Uint8Array; report: CompressionReport }> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   const report: CompressionReport = { before: bytes.length, after: bytes.length, images: 0, imagesSeen: 0, removedObjects: 0 };
   const settings = COMPRESSION_LEVELS[level];
 

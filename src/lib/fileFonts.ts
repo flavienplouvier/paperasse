@@ -1,6 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream } from "pdf-lib";
 import { documentFontFor } from "./documentFonts";
 import { getFont, matchFont, normalizeFontName, parseFontName } from "./fonts";
+import { loadPdf } from "./loadPdf";
 
 /**
  * Polices utilisées dans le fichier, proposées en tête du sélecteur pour que
@@ -77,7 +78,7 @@ export function readableFontName(name: string): string {
 export async function fileFonts(bytes: Uint8Array): Promise<FileFont[]> {
   let doc: PDFDocument;
   try {
-    doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    doc = await loadPdf(bytes);
   } catch {
     return [];
   }

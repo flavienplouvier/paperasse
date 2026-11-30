@@ -1,7 +1,8 @@
-import { PDFDocument, type PDFFont, type PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
+import { type PDFFont, type PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
 import type { Point } from "./types";
 import { addScaled, hexToRgb01, normalizeRotation, screenAxes } from "./geometry";
 import { currentLocale, t } from "../i18n";
+import { loadPdf } from "./loadPdf";
 
 /**
  * Ajouts appliqués à toutes (ou certaines) pages du document : numérotation,
@@ -85,7 +86,7 @@ export function fillTemplate(template: string, page: number, total: number, titl
 }
 
 async function load(bytes: Uint8Array) {
-  return PDFDocument.load(bytes, { updateMetadata: false });
+  return loadPdf(bytes);
 }
 
 // ---------------------------------------------------------------------------

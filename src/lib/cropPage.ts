@@ -1,4 +1,4 @@
-import { PDFDocument, degrees } from "pdf-lib";
+import { degrees } from "pdf-lib";
 import type { PDFPageProxy } from "./pdfjs";
 import type { Annotation, Rect } from "./types";
 import { newId } from "./types";
@@ -6,6 +6,7 @@ import { pointsBox } from "./annotations";
 import { imageDetailsFromOps, type ImageOpCodes } from "./pageImages";
 import { duplicatePage, type PagesResult } from "./pageOps";
 import { t } from "../i18n";
+import { loadPdf } from "./loadPdf";
 
 /**
  * Découpe d'une page : la zone choisie devient une nouvelle page, insérée juste
@@ -37,7 +38,7 @@ export async function cropPage(bytes: Uint8Array, pageIds: string[], at: number,
   if (w < MIN_CROP || h < MIN_CROP) throw new Error(t("La zone à découper est trop petite."));
   if (!image) {
     const r = await duplicatePage(bytes, pageIds, at);
-    const doc = await PDFDocument.load(r.bytes, { updateMetadata: false });
+    const doc = await loadPdf(r.bytes);
     const page = doc.getPage(at + 1);
     page.setMediaBox(x1, y1, w, h);
     page.setCropBox(x1, y1, w, h);
@@ -46,7 +47,7 @@ export async function cropPage(bytes: Uint8Array, pageIds: string[], at: number,
     page.setArtBox(x1, y1, w, h);
     return { bytes: await doc.save(), pageIds: r.pageIds };
   }
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const doc = await loadPdf(bytes);
   const rotation = doc.getPage(at).getRotation().angle;
   const embedded = image.type === "png" ? await doc.embedPng(image.bytes) : await doc.embedJpg(image.bytes);
   const page = doc.insertPage(at + 1, [w, h]);
