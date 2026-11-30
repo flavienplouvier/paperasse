@@ -4,6 +4,8 @@ import { IDENTITY, apply, mul, type Matrix } from "./pdfContent";
 import { imageCandidate, imageDisplaySizes, type Candidate } from "./compress";
 import { finalizeReport, structuralAnalysis, type AnalysisParts, type Finding, type ImageAnalysis, type IntegrityReport, type Severity } from "./tamper";
 import { t } from "../i18n";
+import { buildLines, contentFindings, type Tok } from "./contentChecks";
+import type { OcrWord } from "./ocrLayer";
 
 /**
  * Analyse approfondie d'un PDF, en particulier des documents numérisés :
@@ -588,8 +590,11 @@ export interface DeepOptions {
   ops?: Record<string, number>;
   pixels?: PixelAnalyzer;
   onProgress?: (label: string) => void;
+  /** Reconnaissance de texte des pages scannées (indices à partir de 0), pour les contrôles de contenu. */
+  ocr?: (pdf: PDFDocumentProxy, indices: number[]) => Promise<Map<number, OcrWord[]>>;
   maxPages?: number;
   maxImages?: number;
+  maxOcrPages?: number;
 }
 
 /** Analyse complète : structure, composition des pages, images et pixels. */
@@ -613,6 +618,41 @@ export async function analyzeDocument(bytes: Uint8Array, o: DeepOptions = {}): P
     parts.findings.push(...findings);
     note(t("Pages examinées (composition)"), String(pages.length));
     if (scanned.length) note(t("Pages numérisées"), scanned.join(", "));
+
+    // Contrôles de contenu : texte du PDF, ou OCR pour les pages scannées sans texte.
+    const toks: Tok[] = [];
+    const noText: number[] = [];
+    for (let p = 1; p <= total; p++) {
+      o.onProgress?.(t("Lecture du texte : {p} / {n}", { p, n: total }));
+      try {
+        const page = await o.pdf.getPage(p);
+        const content = await page.getTextContent();
+        let count = 0;
+        for (const it of content.items as { str?: string; transform?: number[]; width?: number; height?: number; fontName?: string }[]) {
+          if (!it.str?.trim() || !it.transform) continue;
+          const [a, b, c, d, e, f] = it.transform;
+          if (Math.abs(b) > 0.01 * Math.abs(a) || a <= 0) continue; // texte tourné : ignoré
+          toks.push({ text: it.str, x0: e, x1: e + (it.width ?? 0), base: f, h: Math.hypot(c, d) || it.height || 1, font: it.fontName, page: p });
+          count++;
+        }
+        if (count < 5) noText.push(p);
+      } catch {
+        /* page illisible */
+      }
+    }
+    const toOcr = noText.filter((p) => scanned.includes(p)).slice(0, o.maxOcrPages ?? 6);
+    if (o.ocr && toOcr.length) {
+      try {
+        const words = await o.ocr(o.pdf, toOcr.map((p) => p - 1));
+        for (const [index, list] of words) {
+          for (const w of list) toks.push({ text: w.text, x0: w.start[0], x1: w.end[0], base: (w.start[1] + w.end[1]) / 2, h: w.height, page: index + 1, ocr: true });
+        }
+        note(t("Pages lues par OCR"), toOcr.join(", "));
+      } catch {
+        /* OCR indisponible : contrôles sur le texte du PDF seulement */
+      }
+    }
+    parts.findings.push(...contentFindings(buildLines(toks)));
   }
 
   // 2. Images et pixels.

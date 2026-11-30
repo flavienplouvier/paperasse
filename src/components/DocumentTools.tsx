@@ -12,6 +12,8 @@ import { buildIntegrityReportPdf, type IntegrityReport } from "../lib/tamper";
 import { analyzeDocument } from "../lib/forensics";
 import { pixelAnalyzer } from "../lib/scanPixels";
 import { openPdf } from "../lib/pdfjs";
+import { recognizePages } from "../lib/ocr";
+import { initialLanguage } from "../lib/language";
 import { OPS } from "pdfjs-dist";
 import { Icon } from "./Icon";
 import { msg, t, tn, useLocale } from "../i18n";
@@ -97,6 +99,10 @@ export function DocumentTools({ bytes, fileName, initialTab, onApply, onClose }:
           pdf,
           ops: OPS as unknown as Record<string, number>,
           pixels: pixelAnalyzer,
+          ocr: (doc, indices) =>
+            recognizePages(doc, indices, initialLanguage().language.ocr, (p) =>
+              alive && setProgress(t("Lecture OCR des pages scannées : {p} / {n}", { p: p.page, n: p.total })),
+            ),
           onProgress: (label) => alive && setProgress(label),
         });
         if (alive) setReport(r);

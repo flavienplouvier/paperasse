@@ -66,15 +66,36 @@ function fields(raw: string, key: string): string[] {
   const re = new RegExp(`/${key}\\s*\\(((?:[^()\\\\]|\\\\.)*)\\)`, "g");
   const out: string[] = [];
   for (const m of raw.matchAll(re)) {
-    const v = m[1].replace(/\\([()\\])/g, "$1");
+    const v = pdfText(m[1].replace(/\\([()\\])/g, "$1"));
     if (!out.includes(v)) out.push(v);
   }
   return out;
 }
 
-function xmp(raw: string, tag: string): string | undefined {
-  return (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(raw)?.[1] ?? new RegExp(`${tag}\\s*=\\s*"([^"]*)"`).exec(raw)?.[1])?.trim() || undefined;
+/** Chaîne PDF lue en latin-1 : UTF-16BE si elle commence par la marque FE FF. */
+function pdfText(s: string): string {
+  if (!s.startsWith("\u00fe\u00ff")) return s;
+  let out = "";
+  for (let i = 2; i + 1 < s.length; i += 2) out += String.fromCharCode((s.charCodeAt(i) << 8) | s.charCodeAt(i + 1));
+  return out;
 }
+
+/** Texte XMP (UTF-8) relu depuis la lecture latin-1 du fichier. */
+function utf8(s: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff));
+  } catch {
+    return s;
+  }
+}
+
+function xmp(raw: string, tag: string): string | undefined {
+  const v = (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(raw)?.[1] ?? new RegExp(`${tag}\\s*=\\s*"([^"]*)"`).exec(raw)?.[1])?.trim();
+  return v ? utf8(v) : undefined;
+}
+
+/** Nom de logiciel comparable : sans symboles, accents ni casse. */
+const softKey = (s: string) => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 /** Résultat partiel d'une analyse, à fusionner avant de produire le rapport. */
 export interface AnalysisParts {
@@ -206,9 +227,16 @@ export async function structuralAnalysis(bytes: Uint8Array): Promise<AnalysisPar
   if (prodInfo || creaInfo || prodXmp) {
     add("info", t("Logiciels déclarés"), [creaInfo && t("créé avec {c}", { c: creaInfo }), prodInfo && t("produit par {p}", { p: prodInfo })].filter(Boolean).join(" · "), [prodXmp && `XMP: ${prodXmp}`, creaXmp && `XMP: ${creaXmp}`].filter(Boolean).join("  |  ") || undefined);
   }
-  if (prodInfo && prodXmp && prodInfo !== prodXmp) {
-    add("notice", t("Producteur incohérent entre Info et XMP"), t("Le logiciel producteur déclaré dans le dictionnaire Info ne correspond pas à celui des métadonnées XMP."), `Info: ${prodInfo}  ≠  XMP: ${prodXmp}`);
+  // Désaccord réel (pas seulement d'encodage) entre les deux déclarations.
+  if (prodInfo && prodXmp) {
+    const a = softKey(prodInfo);
+    const b = softKey(prodXmp);
+    if (a && b && !a.includes(b) && !b.includes(a))
+      add("notice", t("Producteur incohérent entre Info et XMP"), t("Le logiciel producteur déclaré dans le dictionnaire Info ne correspond pas à celui des métadonnées XMP : le fichier a été réécrit par un autre logiciel que celui qui l'a produit."), `Info: ${prodInfo}  ≠  XMP: ${prodXmp}`);
   }
+  // Modification déclarée par une bibliothèque PDF (« modified using iText … »).
+  const rewrittenBy = [prodInfo, prodXmp].find((p) => p && /modified using|modifi[ée] (avec|par)/i.test(p));
+  if (rewrittenBy) add("info", t("Fichier modifié par un second logiciel"), t("Le producteur indique que le fichier a été modifié après sa création par une bibliothèque PDF. Fréquent pour une signature électronique ou un tampon ajouté par une plateforme ; à rapprocher des autres indices."), rewrittenBy);
 
   // 6. Marqueur d'édition de texte d'Acrobat (très spécifique).
   if (/\/TouchUp_TextEdit/.test(raw)) {
