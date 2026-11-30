@@ -9,3 +9,4 @@ public/_local/
 .vite/
 coverage/
 .claude/
+corpus-report*.md

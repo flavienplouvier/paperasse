@@ -139,6 +139,12 @@ Puis ouvrez http://localhost:5173.
 | `npm run build`     | build de production dans `dist/`          |
 | `npm run preview`   | prévisualise le build                     |
 
+Pour éprouver le moteur sur vos propres PDF (modifier du texte, compression,
+ajout de pages, puis relecture du fichier produit pour détecter un texte, un
+champ ou une page perdus), sans que les fichiers quittent le dossier :
+`CORPUS=~/mes-pdf npx vitest run src/corpus.test.ts`. Le rapport est écrit dans
+`corpus-report.md` (à ne pas versionner : il cite les noms de vos fichiers).
+
 `npm run dev` et `npm run build` copient d'abord dans `public/pdfjs/` les
 ressources de pdf.js nécessaires au rendu des polices, et dans `public/fonts/`
 la bibliothèque de polices (paquets `@expo-google-fonts/*`, toutes les graisses
