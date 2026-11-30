@@ -2952,3 +2952,51 @@ kbd {
   background: rgba(0, 0, 0, 0.35);
   pointer-events: auto;
 }
+
+/* ----------------------------------------------------- détection des modifications */
+.integrity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.integrity .gauge {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.integrity .gauge-value {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.integrity .gauge-label {
+  font-weight: 600;
+}
+.integrity .gauge.level-low {
+  background: color-mix(in srgb, #2e7d32 10%, transparent);
+}
+.integrity .gauge.level-low .gauge-value {
+  color: #2e7d32;
+}
+.integrity .gauge.level-mid {
+  background: color-mix(in srgb, #ef6c00 12%, transparent);
+}
+.integrity .gauge.level-mid .gauge-value {
+  color: #ef6c00;
+}
+.integrity .gauge.level-high {
+  background: color-mix(in srgb, #c62828 12%, transparent);
+}
+.integrity .gauge.level-high .gauge-value {
+  color: #c62828;
+}
+.integrity button.primary {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

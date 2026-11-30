@@ -8,14 +8,16 @@ import {
 } from "../lib/pageDecor";
 import { COMPRESSION_LEVELS, compressPdf, formatSize, type CompressionLevel } from "../lib/compress";
 import { canvasEncoder } from "../lib/imageEncoder";
+import { analyzeIntegrity, buildIntegrityReportPdf, type IntegrityReport } from "../lib/tamper";
 import { Icon } from "./Icon";
 import { msg, t, tn, useLocale } from "../i18n";
 import { loadPdf } from "../lib/loadPdf";
 
-export type DocTab = "numbers" | "headers" | "watermark" | "properties" | "compress";
+export type DocTab = "numbers" | "headers" | "watermark" | "properties" | "compress" | "integrity";
 
 interface Props {
   bytes: Uint8Array;
+  fileName?: string;
   initialTab: DocTab;
   onApply: (
     label: string,
@@ -30,10 +32,11 @@ const TABS: { id: DocTab; label: string }[] = [
   { id: "watermark", label: msg("Filigrane") },
   { id: "properties", label: msg("Propriétés") },
   { id: "compress", label: msg("Compresser") },
+  { id: "integrity", label: msg("Modifications") },
 ];
 
 /** Outils appliqués à tout le document (numérotation, en-tête/pied, filigrane, métadonnées). */
-export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
+export function DocumentTools({ bytes, fileName, initialTab, onApply, onClose }: Props) {
   useLocale();
   const [tab, setTab] = useState<DocTab>(initialTab);
   const [busy, setBusy] = useState(false);
@@ -72,6 +75,38 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
 
   // Compression
   const [level, setLevel] = useState<CompressionLevel>("balanced");
+
+  // Détection des modifications (lecture seule)
+  const [report, setReport] = useState<IntegrityReport | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  useEffect(() => {
+    if (tab !== "integrity") return;
+    setReport(null);
+    let alive = true;
+    analyzeIntegrity(bytes).then((r) => alive && setReport(r)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [tab, bytes]);
+
+  const downloadReport = async () => {
+    if (!report) return;
+    setDownloading(true);
+    try {
+      const base = (fileName ?? "document").replace(/\.pdf$/i, "");
+      const pdf = await buildIntegrityReportPdf(fileName ?? "document.pdf", report);
+      const url = URL.createObjectURL(new Blob([pdf as BlobPart], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = t("compte-rendu-integrite-{nom}.pdf", { nom: base });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const [size, setSize] = useState(10);
   const [textColor, setTextColor] = useState("#333333");
@@ -248,6 +283,32 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
             </>
           )}
 
+          {tab === "integrity" && (
+            <div className="integrity">
+              {!report ? (
+                <p className="hint">{t("Analyse en cours…")}</p>
+              ) : (
+                <>
+                  <div className={`gauge level-${report.score >= 55 ? "high" : report.score >= 25 ? "mid" : "low"}`}>
+                    <div className="gauge-value">{report.score}&nbsp;%</div>
+                    <div className="gauge-label">
+                      {t("Suspicion de modification")}
+                      <br />
+                      <span className="hint">{t("Suspicion {level} · {n} observation(s)", { level: report.level, n: report.findings.length })}</span>
+                    </div>
+                  </div>
+                  <p className="hint">{report.summary}</p>
+                  <button className="primary" disabled={downloading} onClick={downloadReport}>
+                    <Icon name="save" /> {downloading ? t("Préparation…") : t("Télécharger le compte rendu détaillé (PDF)")}
+                  </button>
+                  <p className="hint">
+                    {t("Indice heuristique, fondé sur des contrôles structurels faits sur cet appareil. Il signale des traces d'édition à examiner, sans prouver ni la fraude ni l'authenticité.")}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           {tab === "compress" && (
             <>
               <p className="hint">{t("Taille actuelle : {size}. Tout se fait sur cet appareil.", { size: formatSize(bytes.length) })}</p>
@@ -276,7 +337,7 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
               </label>
             </div>
           )}
-          {tab !== "properties" && tab !== "compress" && (
+          {tab !== "properties" && tab !== "compress" && tab !== "integrity" && (
             <label className="field inline">
               <input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} /> {t("Ne rien ajouter sur la première page")}
             </label>
@@ -284,12 +345,22 @@ export function DocumentTools({ bytes, initialTab, onApply, onClose }: Props) {
         </div>
 
         <div className="modal-row modal-actions">
-          <span className="hint">{t("Modification annulable avec Ctrl+Z.")}</span>
-          <span className="spacer" />
-          <button onClick={onClose}>{t("Annuler")}</button>
-          <button className="primary" disabled={busy} onClick={apply}>
-            {t("Appliquer")}
-          </button>
+          {tab === "integrity" ? (
+            <>
+              <span className="hint">{t("Analyse en lecture seule : le document n'est pas modifié.")}</span>
+              <span className="spacer" />
+              <button onClick={onClose}>{t("Fermer")}</button>
+            </>
+          ) : (
+            <>
+              <span className="hint">{t("Modification annulable avec Ctrl+Z.")}</span>
+              <span className="spacer" />
+              <button onClick={onClose}>{t("Annuler")}</button>
+              <button className="primary" disabled={busy} onClick={apply}>
+                {t("Appliquer")}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

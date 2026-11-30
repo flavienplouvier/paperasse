@@ -1638,6 +1638,7 @@ export default function App() {
               { icon: "image", label: t("Exporter la page en image"), run: exportPageImage, sep: true },
               { icon: "print", label: t("Imprimer"), run: print },
               { icon: "info", label: t("Propriétés du document"), run: () => setDocTools("properties"), off: !editable },
+              { icon: "shield", label: t("Détecter les modifications"), run: () => setDocTools("integrity"), sep: true },
               { icon: "keyboard", label: t("Raccourcis clavier"), run: () => setShowShortcuts(true), sep: true, desktop: true },
             ].map((m: { icon: string; label: string; run: () => void; off?: boolean; sep?: boolean; desktop?: boolean }) => (
               <div key={m.label} className={m.desktop ? "desktop-only" : undefined}>
@@ -1848,7 +1849,7 @@ export default function App() {
       </aside>
 
       {docTools && (
-        <DocumentTools bytes={doc.bytes} initialTab={docTools} onApply={applyToDocument} onClose={() => setDocTools(null)} />
+        <DocumentTools bytes={doc.bytes} fileName={doc.name} initialTab={docTools} onApply={applyToDocument} onClose={() => setDocTools(null)} />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {shareFiles && <ShareDialog files={shareFiles} onError={fail} onClose={() => setShareFiles(null)} />}

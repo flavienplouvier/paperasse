@@ -31,6 +31,7 @@ const PATHS: Record<string, string> = {
   stamp: "M9 3h6v5l-1 3h4a2 2 0 0 1 2 2v3H4v-3a2 2 0 0 1 2-2h4L9 8z M4 20h16",
   more: "M5 12h.01 M12 12h.01 M19 12h.01",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v6 M12 7.5v.01",
+  shield: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z M9 12l2 2 4-4",
   keyboard: "M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10",
   whiteout: "M4 6h16v12H4z M8 10l8 4 M16 10l-8 4",
   image: "M4 5h16v14H4z M4 16l5-5 4 4 2-2 5 5 M15 9h.01",
