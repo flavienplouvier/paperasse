@@ -78,13 +78,19 @@ rien n'est envoyé sur un serveur.
 - *Détecter les modifications* (menu) : analyse d'intégrité en lecture seule,
   faite sur l'appareil. La fenêtre affiche un indice de suspicion de
   modification (heuristique, pas une preuve), et un bouton télécharge un compte
-  rendu PDF détaillé. Contrôles : enregistrements par ajouts successifs, objets
-  remplacés, désaccord entre les dates, identifiant de version, historique et
-  sessions XMP, producteur incohérent, signatures électroniques, marqueur
-  d'édition d'Acrobat, JavaScript embarqué, texte ajouté dans une police
-  existante. Chaque indice est documenté avec sa valeur brute ; l'absence
-  d'indice ne garantit pas l'authenticité, leur présence n'est pas une preuve
-  de fraude.
+  rendu PDF détaillé. Contrôles de structure : enregistrements par ajouts
+  successifs, objets remplacés, désaccord entre les dates, identifiant de
+  version, historique et sessions XMP, producteur incohérent, signatures
+  électroniques, marqueur d'édition d'Acrobat, JavaScript embarqué, texte ajouté
+  dans une police existante. Composition des pages : texte masqué sous un
+  rectangle blanc (le texte d'origine est cité), masqué puis remplacé (ancien →
+  nouveau), cache blanc et texte tapé sur un scan, image incrustée, texte ajouté
+  par-dessus un scan, avec la position en millimètres. Images : qualité JPEG
+  estimée, qualités différentes sur une même page, niveau d'erreur de
+  recompression (ELA, images JPEG seulement) et aplats parfaitement lisses sur
+  un papier numérisé grainé, avec une carte de chaleur dans le compte rendu.
+  Chaque indice est documenté avec sa valeur brute ; l'absence d'indice ne
+  garantit pas l'authenticité, leur présence n'est pas une preuve de fraude.
 - Interface en 8 langues : français, anglais, allemand, espagnol, italien,
   portugais, néerlandais, chinois. La langue du navigateur est détectée au
   démarrage (anglais si elle n'est pas prise en charge) et se change par le

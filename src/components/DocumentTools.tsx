@@ -8,7 +8,11 @@ import {
 } from "../lib/pageDecor";
 import { COMPRESSION_LEVELS, compressPdf, formatSize, type CompressionLevel } from "../lib/compress";
 import { canvasEncoder } from "../lib/imageEncoder";
-import { analyzeIntegrity, buildIntegrityReportPdf, type IntegrityReport } from "../lib/tamper";
+import { buildIntegrityReportPdf, type IntegrityReport } from "../lib/tamper";
+import { analyzeDocument } from "../lib/forensics";
+import { pixelAnalyzer } from "../lib/scanPixels";
+import { openPdf } from "../lib/pdfjs";
+import { OPS } from "pdfjs-dist";
 import { Icon } from "./Icon";
 import { msg, t, tn, useLocale } from "../i18n";
 import { loadPdf } from "../lib/loadPdf";
@@ -79,11 +83,27 @@ export function DocumentTools({ bytes, fileName, initialTab, onApply, onClose }:
   // Détection des modifications (lecture seule)
   const [report, setReport] = useState<IntegrityReport | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState("");
   useEffect(() => {
     if (tab !== "integrity") return;
     setReport(null);
+    setProgress("");
     let alive = true;
-    analyzeIntegrity(bytes).then((r) => alive && setReport(r)).catch(() => undefined);
+    (async () => {
+      // Document pdf.js pour la composition des pages (absent si protégé par mot de passe).
+      const pdf = await openPdf(bytes).catch(() => undefined);
+      try {
+        const r = await analyzeDocument(bytes, {
+          pdf,
+          ops: OPS as unknown as Record<string, number>,
+          pixels: pixelAnalyzer,
+          onProgress: (label) => alive && setProgress(label),
+        });
+        if (alive) setReport(r);
+      } finally {
+        void pdf?.loadingTask.destroy();
+      }
+    })().catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -286,7 +306,7 @@ export function DocumentTools({ bytes, fileName, initialTab, onApply, onClose }:
           {tab === "integrity" && (
             <div className="integrity">
               {!report ? (
-                <p className="hint">{t("Analyse en cours…")}</p>
+                <p className="hint">{progress || t("Analyse en cours…")}</p>
               ) : (
                 <>
                   <div className={`gauge level-${report.score >= 55 ? "high" : report.score >= 25 ? "mid" : "low"}`}>
@@ -302,7 +322,7 @@ export function DocumentTools({ bytes, fileName, initialTab, onApply, onClose }:
                     <Icon name="save" /> {downloading ? t("Préparation…") : t("Télécharger le compte rendu détaillé (PDF)")}
                   </button>
                   <p className="hint">
-                    {t("Indice heuristique, fondé sur des contrôles structurels faits sur cet appareil. Il signale des traces d'édition à examiner, sans prouver ni la fraude ni l'authenticité.")}
+                    {t("Indice heuristique, fondé sur l'examen de la structure du fichier, de la composition des pages et des images, fait sur cet appareil. Il signale des traces d'édition à examiner, sans prouver ni la fraude ni l'authenticité.")}
                   </p>
                 </>
               )}

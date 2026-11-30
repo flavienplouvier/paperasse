@@ -38,6 +38,8 @@ export interface IntegrityReport {
   findings: Finding[];
   /** Annexe technique : relevé exhaustif des valeurs observées. */
   details: Detail[];
+  /** Analyse des images (scans), si elle a été faite. */
+  images: ImageAnalysis[];
 }
 
 const WEIGHT: Record<Severity, number> = { warning: 45, notice: 22, info: 0 };
@@ -74,7 +76,35 @@ function xmp(raw: string, tag: string): string | undefined {
   return (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(raw)?.[1] ?? new RegExp(`${tag}\\s*=\\s*"([^"]*)"`).exec(raw)?.[1])?.trim() || undefined;
 }
 
+/** Résultat partiel d'une analyse, à fusionner avant de produire le rapport. */
+export interface AnalysisParts {
+  findings: Finding[];
+  details: Detail[];
+  signed: boolean;
+  images?: ImageAnalysis[];
+}
+
+/** Analyse d'une image (scan) : qualité, zones anormales, carte de chaleur. */
+export interface ImageAnalysis {
+  page: number;
+  width: number;
+  height: number;
+  /** Qualité JPEG estimée (tables de quantification), si l'image est en JPEG. */
+  quality?: number;
+  /** Part de l'image couverte par des zones anormales (0–1). */
+  ratio: number;
+  /** Zones anormales, en fractions de l'image (0–1, origine en haut à gauche). */
+  zones: { x: number; y: number; w: number; h: number; kind: string }[];
+  /** Image PNG : l'image en gris avec les zones anormales en rouge. */
+  heatmap?: Uint8Array;
+}
+
 export async function analyzeIntegrity(bytes: Uint8Array): Promise<IntegrityReport> {
+  return finalizeReport(await structuralAnalysis(bytes));
+}
+
+/** Contrôles structurels du fichier (révisions, dates, métadonnées, signatures…). */
+export async function structuralAnalysis(bytes: Uint8Array): Promise<AnalysisParts> {
   const raw = new TextDecoder("latin1").decode(bytes);
   const findings: Finding[] = [];
   const details: Detail[] = [];
@@ -215,18 +245,21 @@ export async function analyzeIntegrity(bytes: Uint8Array): Promise<IntegrityRepo
     add("info", t("Contenu non analysable en détail"), t("Le document est chiffré ou protégé : seule la structure visible a pu être examinée."), undefined);
   }
 
-  // Score de suspicion (heuristique).
+  const signed = findings.some((f) => f.title === t("Document signé électroniquement"));
+  return { findings, details, signed };
+}
+
+/** Assemble le rapport final : indice de suspicion, niveau et synthèse. */
+export function finalizeReport(parts: AnalysisParts): IntegrityReport {
+  const findings = [...parts.findings];
   const score = Math.min(100, findings.reduce((s, f) => s + WEIGHT[f.severity], 0));
   const level = score === 0 ? t("aucune") : score < 25 ? t("faible") : score < 55 ? t("modérée") : t("élevée");
-  const signed = findings.some((f) => f.severity === "warning");
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
-
   const edited = findings.some((f) => f.severity !== "info");
   const summary = edited
     ? t("Des indices de modification ont été relevés (indice de suspicion {s} %). Ce sont des pistes à examiner, pas une preuve : un formulaire rempli ou un simple ré-enregistrement en produit aussi.", { s: score })
     : t("Aucun indice de modification relevé par les contrôles structurels. Cela ne prouve pas l'authenticité du document.");
-
-  return { score, level, signed, summary, findings, details };
+  return { score, level, signed: parts.signed, summary, findings, details: parts.details, images: parts.images ?? [] };
 }
 
 function humanGap(ms: number): string {
@@ -344,6 +377,55 @@ export async function buildIntegrityReportPdf(fileName: string, report: Integrit
   }
   rule();
 
+  // Analyse des images (scans).
+  const shown = report.images.filter((im) => im.zones.length || im.quality);
+  if (shown.length) {
+    write(t("Analyse des images ({n})", { n: report.images.length }), bold, 13);
+    y -= 2;
+    write(t("Rouge : recompression anormale (ELA). Orange : aplat parfaitement lisse sur un papier numérisé grainé. Positions en % de l'image, depuis le coin haut gauche."), font, 8.5, [0.45, 0.48, 0.54]);
+    y -= 4;
+    for (const im of shown) {
+      write(
+        t("Page {p} — image {w} × {h} px{q} : {k} zone(s) anormale(s), {r} % de l'image", {
+          p: im.page,
+          w: im.width,
+          h: im.height,
+          q: im.quality ? t(", qualité JPEG {q}", { q: im.quality }) : "",
+          k: im.zones.length,
+          r: (im.ratio * 100).toFixed(1),
+        }),
+        bold,
+        10,
+      );
+      for (const z of im.zones.slice(0, 10)) {
+        write(
+          t("{kind} à {x} % / {y} % ({w} × {h} %)", { kind: z.kind, x: Math.round(z.x * 100), y: Math.round(z.y * 100), w: Math.round(z.w * 100), h: Math.round(z.h * 100) }),
+          font,
+          9,
+          [0.2, 0.23, 0.28],
+          10,
+          2,
+        );
+      }
+      if (im.heatmap) {
+        try {
+          const png = await doc.embedPng(im.heatmap);
+          const maxW = W - 2 * M;
+          const s = Math.min(maxW / png.width, 330 / png.height, 1.2);
+          const w = png.width * s;
+          const h = png.height * s;
+          space(h + 10);
+          page.drawImage(png, { x: M, y: y - h - 4, width: w, height: h });
+          y -= h + 10;
+        } catch {
+          /* carte de chaleur illisible : ignorée */
+        }
+      }
+      y -= 6;
+    }
+    rule();
+  }
+
   // Annexe technique.
   write(t("Détails techniques"), bold, 13);
   y -= 4;
@@ -354,7 +436,7 @@ export async function buildIntegrityReportPdf(fileName: string, report: Integrit
   rule();
 
   write(
-    t("Méthode : contrôles structurels du PDF (révisions, objets, dates, identifiants, métadonnées XMP, signatures, polices). Limites : ces contrôles repèrent des traces d'édition ; leur absence ne garantit pas l'authenticité, leur présence n'est pas une preuve de fraude. Un document signé électroniquement doit être vérifié avec un outil de validation de signature."),
+    t("Méthode : examen de la structure du PDF (révisions, objets, dates, identifiants, métadonnées XMP, signatures, polices), de la composition des pages (texte masqué, caches blancs, images incrustées, texte ajouté sur un scan) et des images (qualité JPEG, niveau d'erreur de recompression, aplats lisses). Limites : ces contrôles repèrent des traces d'édition ; leur absence ne garantit pas l'authenticité, leur présence n'est pas une preuve de fraude. Un document signé électroniquement doit être vérifié avec un outil de validation de signature."),
     font,
     8.5,
     [0.45, 0.48, 0.54],

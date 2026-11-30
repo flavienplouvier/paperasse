@@ -210,7 +210,7 @@ function components(doc: PDFDocument, cs: PDFObject | undefined): 1 | 3 | undefi
   return undefined;
 }
 
-interface Candidate {
+export interface Candidate {
   source: ImageSource;
   width: number;
   height: number;
@@ -219,7 +219,7 @@ interface Candidate {
 }
 
 /** Image réencodable : 8 bits, gris ou RVB, sans masque ni tableau Decode, Flate ou JPEG. */
-function candidate(doc: PDFDocument, s: PDFRawStream): Candidate | undefined {
+export function imageCandidate(doc: PDFDocument, s: PDFRawStream): Candidate | undefined {
   const d = s.dict;
   const get = (k: string) => doc.context.lookup(d.get(PDFName.of(k)));
   if (get("ImageMask") || get("Decode") || get("Mask") instanceof PDFArray) return undefined;
@@ -321,7 +321,7 @@ export async function compressPdf(
       onProgress?.(k, entries.length);
       const s = doc.context.lookup(ref);
       if (!(s instanceof PDFRawStream)) continue;
-      const c = candidate(doc, s);
+      const c = imageCandidate(doc, s);
       if (!c) continue;
       report.imagesSeen++;
       // Résolution utile : taille affichée (en pouces) × ppp visés, jamais au-delà de l'original.
