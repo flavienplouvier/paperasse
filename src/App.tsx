@@ -144,6 +144,8 @@ async function normalizeImage(file: File): Promise<string> {
   return c.toDataURL("image/png");
 }
 
+const ADD_ACCEPT = { pdf: "application/pdf,.pdf", image: "image/*", any: "application/pdf,.pdf,image/*" };
+
 async function canRewrite(bytes: Uint8Array): Promise<boolean> {
   try {
     await PDFDocument.load(bytes, { updateMetadata: false });
@@ -1030,6 +1032,43 @@ export default function App() {
     }
   };
 
+  /** « + » du panneau Pages : après la dernière page sélectionnée, sinon après la page affichée. */
+  const insertAfter = (() => {
+    if (!doc || !selectedPages.size) return currentPage;
+    const last = Math.max(...doc.pageIds.map((id, i) => (selectedPages.has(id) ? i : -1)));
+    return last >= 0 ? last : currentPage;
+  })();
+
+  const pickInsert = (accept: string) => {
+    const input = mergeInput.current;
+    if (!input) return;
+    input.accept = accept;
+    input.click();
+  };
+
+  /** PDF et images ajoutés dans l'ordre choisi, après `insertAfter`. */
+  const insertFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const after = insertAfter;
+    try {
+      const items: ops.InsertedFile[] = [];
+      for (const f of files) {
+        if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+          items.push({ kind: "pdf", bytes: new Uint8Array(await f.arrayBuffer()) });
+        } else if (f.type.startsWith("image/")) {
+          const url = await normalizeImage(f);
+          const bin = Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
+          items.push({ kind: "image", bytes: bin, type: url.slice(5, url.indexOf(";")) });
+        }
+      }
+      if (!items.length) return notify(t("Formats acceptés : PDF, PNG, JPEG, WebP."), true);
+      const ok = await pageOp(t("Ajout des pages…"), (d) => ops.insertFiles(d.bytes, d.pageIds, items, after));
+      if (ok) gotoAfterLoad.current = after + 1;
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   /** Page à afficher dès que le document modifié est rechargé (nouvelle page découpée). */
   const gotoAfterLoad = useRef<number | null>(null);
   useEffect(() => {
@@ -1361,15 +1400,13 @@ export default function App() {
       <input
         ref={mergeInput}
         type="file"
-        accept="application/pdf,.pdf"
+        accept={ADD_ACCEPT.any}
         multiple
         hidden
-        onChange={async (e) => {
+        onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (!files.length) return;
-          const others = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
-          pageOp(t("Fusion…"), (d) => ops.appendDocuments(d.bytes, d.pageIds, others));
+          insertFiles(files);
         }}
       />
       <input
@@ -1591,7 +1628,7 @@ export default function App() {
               { icon: "pages", label: t("Pages et miniatures"), run: () => setPanel("pages") },
               { icon: "search", label: t("Rechercher"), run: () => setPanel("search") },
               { icon: "form", label: t("Formulaire"), run: () => setPanel("forms") },
-              { icon: "merge", label: t("Ajouter un PDF ou une image"), run: () => mergeInput.current?.click(), off: !editable, sep: true },
+              { icon: "merge", label: t("Ajouter un PDF ou une image"), run: () => pickInsert(ADD_ACCEPT.any), off: !editable, sep: true },
               { icon: "pages", label: t("Numéroter les pages"), run: () => setDocTools("numbers"), off: !editable },
               { icon: "text", label: t("En-tête et pied de page"), run: () => setDocTools("headers"), off: !editable },
               { icon: "stamp", label: t("Filigrane"), run: () => setDocTools("watermark"), off: !editable },
@@ -1701,9 +1738,14 @@ export default function App() {
               if (to < 0 || to >= doc.pageIds.length) return;
               pageOp(t("Déplacement…"), (d) => ops.movePage(d.bytes, d.pageIds, from, to));
             }}
-            onInsertBlank={() => pageOp(t("Insertion…"), (d) => ops.insertBlankPage(d.bytes, d.pageIds, currentPage))}
+            insertAfter={insertAfter}
+            onInsertBlank={async () => {
+              const after = insertAfter;
+              if (await pageOp(t("Insertion…"), (d) => ops.insertBlankPage(d.bytes, d.pageIds, after))) gotoAfterLoad.current = after + 1;
+            }}
+            onInsertPdf={() => pickInsert(ADD_ACCEPT.pdf)}
+            onInsertImage={() => pickInsert(ADD_ACCEPT.image)}
             onExtract={extract}
-            onMerge={() => mergeInput.current?.click()}
           />
         )}
         {pdf && panel === "search" && (

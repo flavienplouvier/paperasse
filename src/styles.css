@@ -1129,6 +1129,21 @@ input[type="color"] {
   font-size: 14px;
   min-height: 40px;
 }
+.add-menu {
+  left: 0;
+  right: auto;
+  min-width: 240px;
+}
+.thumbs-panel .add-menu button {
+  width: auto;
+  padding: 0 10px;
+  gap: 10px;
+}
+.menu-title {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .menu hr {
   width: 100%;
   border: 0;

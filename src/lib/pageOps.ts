@@ -82,15 +82,39 @@ export async function insertBlankPage(bytes: Uint8Array, pageIds: string[], at: 
 
 /** Ajoute à la fin toutes les pages d'autres PDF (fusion). */
 export async function appendDocuments(bytes: Uint8Array, pageIds: string[], others: Uint8Array[]) {
+  return insertFiles(bytes, pageIds, others.map((b) => ({ kind: "pdf" as const, bytes: b })), pageIds.length - 1);
+}
+
+export type InsertedFile = { kind: "pdf"; bytes: Uint8Array } | { kind: "image"; bytes: Uint8Array; type: string };
+
+/**
+ * Insère, après la page d'indice `after` (-1 : au début), toutes les pages
+ * d'autres PDF et des images, dans l'ordre donné. Une image devient une page
+ * de la largeur de la page voisine (A4 pour un document vide), hauteur selon
+ * ses proportions : une photo de 4000 px ne donne pas une page géante.
+ */
+export async function insertFiles(bytes: Uint8Array, pageIds: string[], files: InsertedFile[], after: number) {
   const doc = await load(bytes);
   const ids = [...pageIds];
-  for (const other of others) {
-    const src = await load(other);
-    const pages = await doc.copyPages(src, src.getPageIndices());
-    pages.forEach((p) => {
-      doc.addPage(p);
-      ids.push(newId("page"));
-    });
+  const count = doc.getPageCount();
+  let at = Math.max(0, Math.min(after + 1, count));
+  const refWidth = count ? doc.getPage(Math.max(0, Math.min(after, count - 1))).getSize().width : 595.28;
+  for (const f of files) {
+    if (f.kind === "pdf") {
+      const src = await load(f.bytes);
+      const pages = await doc.copyPages(src, src.getPageIndices());
+      for (const p of pages) {
+        doc.insertPage(at, p);
+        ids.splice(at++, 0, newId("page"));
+      }
+    } else {
+      const img = f.type.includes("png") ? await doc.embedPng(f.bytes) : await doc.embedJpg(f.bytes);
+      const width = refWidth;
+      const height = (img.height / img.width) * width;
+      const page = doc.insertPage(at, [width, height]);
+      page.drawImage(img, { x: 0, y: 0, width, height });
+      ids.splice(at++, 0, newId("page"));
+    }
   }
   return { bytes: await doc.save(), pageIds: ids };
 }

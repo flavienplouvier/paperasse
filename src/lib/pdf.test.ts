@@ -95,6 +95,27 @@ describe("opérations sur les pages", () => {
     expect(await pageSizes(part)).toHaveLength(2);
   });
 
+  it("insère des PDF et des images après une page donnée", async () => {
+    const png = Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4z8AARAAI/gH/xp559wAAAABJRU5ErkJggg=="),
+      (c) => c.charCodeAt(0),
+    );
+    const r = await ops.insertFiles(await samplePdf(2), ["a", "b"], [
+      { kind: "pdf", bytes: await samplePdf(2) },
+      { kind: "image", bytes: png, type: "image/png" },
+    ], 0);
+    expect(r.pageIds).toHaveLength(5);
+    expect(r.pageIds[0]).toBe("a");
+    expect(r.pageIds[4]).toBe("b");
+    const sizes = await pageSizes(r.bytes);
+    // Image 2×1 : largeur de la page voisine, hauteur moitié.
+    expect(sizes[3][0]).toBeCloseTo(sizes[0][0]);
+    expect(sizes[3][1]).toBeCloseTo(sizes[0][0] / 2);
+
+    const first = await ops.insertFiles(await samplePdf(1), ["a"], [{ kind: "pdf", bytes: await samplePdf(1) }], -1);
+    expect(first.pageIds[1]).toBe("a");
+  });
+
   it("convertit des images en PDF", async () => {
     // PNG 1×1 rouge
     const png = Uint8Array.from(

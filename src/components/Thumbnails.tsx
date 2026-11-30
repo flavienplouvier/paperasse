@@ -52,9 +52,12 @@ interface Props {
   onDelete: () => void;
   onDuplicate: () => void;
   onMove: (dir: -1 | 1) => void;
+  /** Indice de la page après laquelle « + » insère (dernière page sélectionnée, sinon page affichée). */
+  insertAfter: number;
   onInsertBlank: () => void;
+  onInsertPdf: () => void;
+  onInsertImage: () => void;
   onExtract: () => void;
-  onMerge: () => void;
   onSelectAll: () => void;
 }
 
@@ -62,6 +65,11 @@ function ThumbnailsImpl(p: Props) {
   useLocale();
   const count = p.selected.size;
   const disabled = !p.editable || count === 0;
+  const [addOpen, setAddOpen] = useState(false);
+  const add = (run: () => void) => () => {
+    setAddOpen(false);
+    run();
+  };
   return (
     <div className="thumbs-panel">
       <div className="panel-actions">
@@ -80,17 +88,39 @@ function ThumbnailsImpl(p: Props) {
         <button title={t("Dupliquer")} disabled={disabled || count !== 1} onClick={p.onDuplicate}>
           <Icon name="copy" />
         </button>
-        <button title={t("Insérer une page blanche après")} disabled={!p.editable} onClick={p.onInsertBlank}>
-          <Icon name="plus" />
-        </button>
+        <div className="menu-wrap">
+          <button
+            title={t("Ajouter des pages")}
+            aria-haspopup="menu"
+            aria-expanded={addOpen}
+            disabled={!p.editable}
+            onClick={() => setAddOpen((o) => !o)}
+          >
+            <Icon name="plus" />
+          </button>
+          {addOpen && (
+            <>
+              <div className="menu-backdrop" onClick={() => setAddOpen(false)} />
+              <div className="menu add-menu" role="menu">
+                <div className="menu-title">{t("Ajouter après la page {n}", { n: p.insertAfter + 1 })}</div>
+                <button role="menuitem" onClick={add(p.onInsertPdf)}>
+                  <Icon name="merge" /> {t("Un PDF…")}
+                </button>
+                <button role="menuitem" onClick={add(p.onInsertImage)}>
+                  <Icon name="image" /> {t("Une image ou une photo…")}
+                </button>
+                <button role="menuitem" onClick={add(p.onInsertBlank)}>
+                  <Icon name="plus" /> {t("Une page blanche")}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
         <button title={t("Supprimer")} disabled={disabled} onClick={p.onDelete}>
           <Icon name="trash" />
         </button>
         <button title={t("Extraire la sélection dans un nouveau PDF")} disabled={count === 0} onClick={p.onExtract}>
           <Icon name="extract" />
-        </button>
-        <button title={t("Ajouter des PDF à la fin (fusion)")} disabled={!p.editable} onClick={p.onMerge}>
-          <Icon name="merge" />
         </button>
       </div>
       <div className="panel-sub">
