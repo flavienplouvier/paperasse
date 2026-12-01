@@ -119,7 +119,7 @@ function ThumbnailsImpl(p: Props) {
         <button title={t("Supprimer")} disabled={disabled} onClick={p.onDelete}>
           <Icon name="trash" />
         </button>
-        <button title={t("Extraire la sélection dans un nouveau PDF")} disabled={count === 0} onClick={p.onExtract}>
+        <button title={t("Enregistrer la sélection (PDF ou images)")} disabled={count === 0} onClick={p.onExtract}>
           <Icon name="extract" />
         </button>
       </div>

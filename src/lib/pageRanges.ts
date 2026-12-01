@@ -30,3 +30,16 @@ export function parsePageRanges(text: string, total: number): number[] | null {
   }
   return [...pages].sort((a, b) => a - b);
 }
+
+/** Écrit des numéros de page comme à l'impression : [1, 2, 3, 5] → « 1-3, 5 ». */
+export function formatPageRanges(pages: number[]): string {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    parts.push(j === i ? String(sorted[i]) : `${sorted[i]}-${sorted[j]}`);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}

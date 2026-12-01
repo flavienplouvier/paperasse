@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePageRanges } from "./pageRanges";
+import { formatPageRanges, parsePageRanges } from "./pageRanges";
 
 describe("pages à enregistrer (comme à l'impression)", () => {
   it("pages séparées et intervalles", () => {
@@ -15,5 +15,11 @@ describe("pages à enregistrer (comme à l'impression)", () => {
 
   it("saisies invalides", () => {
     for (const s of ["", " , ", "0", "6", "3-1", "1-9", "a", "1.5", "-", "1--2", "2 3"]) expect(parsePageRanges(s, 5)).toBeNull();
+  });
+
+  it("écrit une sélection comme à l'impression, relisible telle quelle", () => {
+    expect(formatPageRanges([5, 1, 2, 3, 3])).toBe("1-3, 5");
+    expect(formatPageRanges([4])).toBe("4");
+    expect(parsePageRanges(formatPageRanges([1, 2, 4, 6, 7]), 7)).toEqual([1, 2, 4, 6, 7]);
   });
 });

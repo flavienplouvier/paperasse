@@ -116,7 +116,11 @@ rien n'est envoyé sur un serveur.
   remplacée que si le résultat est nettement plus léger.
 - Numérotation des pages, en-tête et pied de page (page, total, date, titre),
   filigrane, propriétés du document (titre, auteur, sujet, mots-clés).
-- Export d'une page en image PNG.
+- Enregistrement au choix en PDF, PNG, JPG, WebP, AVIF ou HEIC, pour tout
+  document (pas seulement les scans) : toutes les pages, une saisie comme à
+  l'impression (« 1-3, 5 »), ou la sélection des miniatures (bouton
+  « Enregistrer la sélection », menu ⋮ → Enregistrer en image). En image,
+  chaque page devient un fichier.
 
 **Numérisation (appareil photo)**
 - *Scanner un document* : la feuille est détectée en direct dans l'image de la

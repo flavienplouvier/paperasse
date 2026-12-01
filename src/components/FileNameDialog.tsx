@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 import { canShareFiles } from "./ShareDialog";
 import { t, useLocale } from "../i18n";
 import { SAVE_FORMATS, canSave, formatInfo, type SaveFormat } from "../lib/imageExport";
-import { parsePageRanges } from "../lib/pageRanges";
+import { formatPageRanges, parsePageRanges } from "../lib/pageRanges";
 import { buildFileName, findDate, formatDate, isoDate, loadNamePrefs, saveNamePrefs, type NamePrefs } from "../lib/fileName";
 
 interface Props {
@@ -17,30 +17,31 @@ interface Props {
    */
   onConfirm: (fileName: string, base: string, date: string | null, format: SaveFormat, pages: number[] | null, share: boolean) => void;
   onClose: () => void;
-  /** Choix du format (PDF ou image) : document numérisé ou fait d'images. */
-  formats?: boolean;
+  /** Format proposé (PDF par défaut) ; PDF, PNG, JPG… restent au choix pour tout document. */
+  initialFormat?: SaveFormat;
+  /** Pages proposées (à partir de 1) : la sélection des miniatures ; toutes si absent. */
+  initialPages?: number[] | null;
   /** Nombre de pages du document : choix des pages à enregistrer (comme à l'impression). */
   pageCount?: number;
 }
 
 /** Choix du nom du fichier à l'enregistrement, avec une date facultative. */
-export function FileNameDialog({ base, date, onConfirm, onClose, formats, pageCount = 1 }: Props) {
+export function FileNameDialog({ base, date, onConfirm, onClose, initialFormat = "pdf", initialPages, pageCount = 1 }: Props) {
   useLocale();
   // Partage proposé seulement si l'appareil sait partager des fichiers (pas Chrome ni Firefox sous Linux).
   const [shareable] = useState(canShareFiles);
-  const [format, setFormat] = useState<SaveFormat>("pdf");
+  const [format, setFormat] = useState<SaveFormat>(initialFormat);
   const [supported, setSupported] = useState<Partial<Record<SaveFormat, boolean>>>({});
   useEffect(() => {
-    if (!formats) return;
     let alive = true;
     Promise.all(SAVE_FORMATS.map(async (f) => [f.id, await canSave(f.id)] as const)).then((list) => alive && setSupported(Object.fromEntries(list)));
     return () => {
       alive = false;
     };
-  }, [formats]);
+  }, []);
   const ext = formatInfo(format).ext;
   // Pages : toutes, ou une saisie comme à l'impression (« 1,3 », « 1-3 »).
-  const [range, setRange] = useState(`1-${pageCount}`);
+  const [range, setRange] = useState(() => (initialPages?.length ? formatPageRanges(initialPages) : `1-${pageCount}`));
   const chosen = parsePageRanges(range, pageCount);
   const invalid = pageCount > 1 && !chosen;
   const count = chosen?.length ?? pageCount;
@@ -135,33 +136,31 @@ export function FileNameDialog({ base, date, onConfirm, onClose, formats, pageCo
           <input type="checkbox" checked={prefs.underscores} onChange={(e) => change({ underscores: e.target.checked })} />
           {t("Remplacer les espaces par « _ »")}
         </label>
-        {formats && (
-          <div className="save-format-head">
-            <span>{t("Format")}</span>
-            <InfoTip label={t("Les formats expliqués")} title={t("Quel format choisir ?")} wide>
-              <dl>
-                {SAVE_FORMATS.map((f) => (
-                  <div key={f.id}>
-                    <dt>{f.label}</dt>
-                    <dd>
-                      {t(f.help)}
-                      {supported[f.id] === false && <em> {t("Non pris en charge par ce navigateur.")}</em>}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {pageCount > 1 && <p className="hint">{t("En image, chaque page devient un fichier séparé.")}</p>}
-            </InfoTip>
-            <select value={format} aria-label={t("Format")} onChange={(e) => setFormat(e.target.value as SaveFormat)}>
+        <div className="save-format-head">
+          <span>{t("Format")}</span>
+          <InfoTip label={t("Les formats expliqués")} title={t("Quel format choisir ?")} wide>
+            <dl>
               {SAVE_FORMATS.map((f) => (
-                <option key={f.id} value={f.id} disabled={supported[f.id] === false}>
-                  {f.label}
-                  {supported[f.id] === false ? ` — ${t("Non pris en charge par ce navigateur.")}` : ""}
-                </option>
+                <div key={f.id}>
+                  <dt>{f.label}</dt>
+                  <dd>
+                    {t(f.help)}
+                    {supported[f.id] === false && <em> {t("Non pris en charge par ce navigateur.")}</em>}
+                  </dd>
+                </div>
               ))}
-            </select>
-          </div>
-        )}
+            </dl>
+            {pageCount > 1 && <p className="hint">{t("En image, chaque page devient un fichier séparé.")}</p>}
+          </InfoTip>
+          <select value={format} aria-label={t("Format")} onChange={(e) => setFormat(e.target.value as SaveFormat)}>
+            {SAVE_FORMATS.map((f) => (
+              <option key={f.id} value={f.id} disabled={supported[f.id] === false}>
+                {f.label}
+                {supported[f.id] === false ? ` — ${t("Non pris en charge par ce navigateur.")}` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
         {pageCount > 1 && (
           <fieldset className="save-pages" aria-label={t("Pages")}>
             <div className="save-format-head">

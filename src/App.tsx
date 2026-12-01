@@ -234,7 +234,8 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
   /** Nom demandé avant d'enregistrer ou de partager un document numérisé. */
-  const [askName, setAskName] = useState<"save" | null>(null);
+  /** Fenêtre d'enregistrement : format et pages proposés (null : toutes les pages). */
+  const [askName, setAskName] = useState<{ format: SaveFormat; pages: number[] | null } | null>(null);
   /** Document qui semble être un scan (pas de texte) : l'OCR est proposé. */
   const [scanned, setScanned] = useState(false);
   const [selectedPages, setSelectedPages] = useState<Set<string>>(new Set());
@@ -1164,11 +1165,18 @@ export default function App() {
     });
 
   // Le nom du fichier est choisi à chaque enregistrement (ou partage).
-  const save = () => setAskName("save");
+  const save = () => setAskName({ format: "pdf", pages: null });
+  /** Enregistre la sélection des miniatures (sinon la page affichée), en PDF ou en images. */
+  const saveSelection = (format: SaveFormat) => {
+    if (!doc) return;
+    const chosen = targetPages();
+    setAskName({ format, pages: doc.pageIds.flatMap((id, i) => (chosen.has(id) ? [i + 1] : [])) });
+  };
 
   const confirmName = (fileName: string, base: string, date: string | null, format: SaveFormat, pages: number[] | null, share: boolean) => {
     setAskName(null);
-    setDoc((d) => (d ? { ...d, name: fileName, fileBase: base, fileDate: date } : d));
+    // Un extrait (quelques pages) ne renomme pas le document entier.
+    if (!pages) setDoc((d) => (d ? { ...d, name: fileName, fileBase: base, fileDate: date } : d));
     if (share) shareAs(fileName, format, pages);
     else saveAs(fileName, format, pages);
   };
@@ -1212,36 +1220,6 @@ export default function App() {
         }, 60_000);
       };
       document.body.append(frame);
-    });
-
-  const extract = () =>
-    withExport(t("Extraction…"), async (b) => {
-      const indices = doc!.pageIds.map((id, i) => (selectedPages.has(id) ? i : -1)).filter((i) => i >= 0);
-      download(await ops.extractPages(b, indices), doc!.name.replace(/\.pdf$/i, "") + "-extrait.pdf");
-    });
-
-  /** Exporte la page courante (annotations comprises) en image PNG. */
-  const exportPageImage = () =>
-    withExport(t("Export de la page en image…"), async (b) => {
-      const rendered = await openPdf(b);
-      try {
-        const page = await rendered.getPage(currentPage + 1);
-        const base = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: Math.min(3, 3000 / Math.max(base.width, base.height)) });
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvas, viewport }).promise;
-        const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((x) => (x ? res(x) : rej(new Error(t("Rendu impossible")))), "image/png"));
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${doc!.name.replace(/\.pdf$/i, "")}-page-${currentPage + 1}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } finally {
-        await rendered.loadingTask.destroy();
-      }
     });
 
   // Détection des scans : aucune des premières pages ne contient de texte.
@@ -1635,7 +1613,7 @@ export default function App() {
               { icon: "stamp", label: t("Filigrane"), run: () => setDocTools("watermark"), off: !editable },
               { icon: "compress", label: t("Compresser le PDF"), run: () => setDocTools("compress"), off: !editable || !doc.rewritable },
               { icon: "search", label: t("Reconnaissance de texte (OCR)"), run: () => setOcrOpen(true), off: !editable || !doc.rewritable },
-              { icon: "image", label: t("Exporter la page en image"), run: exportPageImage, sep: true },
+              { icon: "image", label: t("Enregistrer en image (PNG, JPG…)"), run: () => saveSelection("png"), sep: true },
               { icon: "print", label: t("Imprimer"), run: print },
               { icon: "info", label: t("Propriétés du document"), run: () => setDocTools("properties"), off: !editable },
               { icon: "shield", label: t("Détecter les modifications"), run: () => setDocTools("integrity"), sep: true },
@@ -1747,7 +1725,7 @@ export default function App() {
             }}
             onInsertPdf={() => pickInsert(ADD_ACCEPT.pdf)}
             onInsertImage={() => pickInsert(ADD_ACCEPT.image)}
-            onExtract={extract}
+            onExtract={() => saveSelection("pdf")}
           />
         )}
         {pdf && panel === "search" && (
@@ -1857,8 +1835,9 @@ export default function App() {
         <FileNameDialog
           base={doc.fileBase ?? doc.name.replace(/\.pdf$/i, "")}
           date={doc.fileBase !== undefined ? (doc.fileDate ?? null) : doc.scan ? isoDate() : null}
-          // Document numérisé : enregistrement en PDF (par défaut) ou en images.
-          formats={doc.scan || doc.images || scanned}
+          // PDF ou images, pour tout document ; pages proposées : la sélection des miniatures.
+          initialFormat={askName.format}
+          initialPages={askName.pages}
           pageCount={doc.pageIds.length}
           onConfirm={confirmName}
           onClose={() => setAskName(null)}
