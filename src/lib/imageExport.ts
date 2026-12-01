@@ -73,24 +73,57 @@ export function imageNames(fileName: string, count: number, format: SaveFormat, 
   return count === 1 ? [`${base}.${ext}`] : Array.from({ length: count }, (_, i) => `${base}-${numbers?.[i] ?? i + 1}.${ext}`);
 }
 
+/** Plafond de pixels par image : limite des canvas de Safari sur iPhone (au-delà, le rendu échoue). */
+export const MAX_CANVAS_PIXELS = 16_777_216;
+/** Résolution maximale : 300 ppp, la norme pour imprimer ou archiver ; au-delà le fichier grossit sans gain visible. */
+export const MAX_DPI = 300;
+
 /**
- * Rend chaque page du PDF et l'encode. `maxSide` : grand côté en pixels — 2200 pour un scan
- * (la photo n'a pas plus de détail), 3000 pour un document au texte vectoriel (≈ 250 ppp en A4).
+ * Échelle de rendu d'une page (pixels par point PDF), pour ne jamais perdre de détail :
+ * - page faite d'une photo ou d'un scan (image couvrant presque toute la page) : la
+ *   résolution d'origine de l'image, ni réduite ni agrandie ;
+ * - page de texte : grand côté d'au moins `minSide` pixels (texte net), davantage si une
+ *   image posée dessus est plus fine ;
+ * - jamais plus de 300 ppp (fichier raisonnable), ni plus de `MAX_CANVAS_PIXELS`.
  */
-export async function pdfToImages(
-  bytes: Uint8Array,
-  format: SaveFormat,
-  onProgress?: (done: number, total: number) => void,
-  maxSide = 2200,
-): Promise<Blob[]> {
-  const { openPdf } = await import("./pdfjs");
+export function pageRenderScale(
+  pageWidth: number,
+  pageHeight: number,
+  images: { rect: [number, number, number, number]; width?: number; height?: number }[],
+  minSide = 3000,
+): number {
+  const area = pageWidth * pageHeight;
+  let density = 0;
+  let fullPage = 0;
+  for (const im of images) {
+    const w = im.rect[2] - im.rect[0];
+    const h = im.rect[3] - im.rect[1];
+    if (!im.width || !im.height || w < 1 || h < 1) continue;
+    const d = Math.max(im.width / w, im.height / h);
+    if (w * h >= area * 0.1) density = Math.max(density, d);
+    if (w * h >= area * 0.8) fullPage = Math.max(fullPage, d);
+  }
+  const scale = fullPage || Math.max(minSide / Math.max(pageWidth, pageHeight), density);
+  return Math.min(scale, MAX_DPI / 72, Math.sqrt(MAX_CANVAS_PIXELS / area));
+}
+
+/** Rend chaque page du PDF (échelle : `pageRenderScale`) et l'encode. */
+export async function pdfToImages(bytes: Uint8Array, format: SaveFormat, onProgress?: (done: number, total: number) => void): Promise<Blob[]> {
+  const [{ openPdf, pdfjs }, { imageDetailsFromOps }] = await Promise.all([import("./pdfjs"), import("./pageImages")]);
   const pdf = await openPdf(bytes);
   try {
     const out: Blob[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const flat = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: maxSide / Math.max(flat.width, flat.height) });
+      let images: ReturnType<typeof imageDetailsFromOps> = [];
+      try {
+        const list = await page.getOperatorList();
+        images = imageDetailsFromOps(list.fnArray, list.argsArray, pdfjs.OPS as unknown as import("./pageImages").ImageOpCodes);
+      } catch {
+        /* liste d'opérations illisible : rendu à l'échelle du texte */
+      }
+      const viewport = page.getViewport({ scale: pageRenderScale(flat.width, flat.height, images) });
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);

@@ -120,7 +120,8 @@ rien n'est envoyé sur un serveur.
   document (pas seulement les scans) : toutes les pages, une saisie comme à
   l'impression (« 1-3, 5 »), ou la sélection des miniatures (bouton
   « Enregistrer la sélection », menu ⋮ → Enregistrer en image). En image,
-  chaque page devient un fichier.
+  chaque page devient un fichier, rendu sans perte de détail : résolution
+  d'origine des photos et scans, 3000 px pour le texte, au plus 300 ppp.
 
 **Numérisation (appareil photo)**
 - *Scanner un document* : la feuille est détectée en direct dans l'image de la
