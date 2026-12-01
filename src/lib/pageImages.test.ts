@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { contentBytes } from "./removeText";
-import { imageRect, removeImagesInRects, selectableImages } from "./pageImages";
+import { imageRect, looksScanned, removeImagesInRects, selectableImages } from "./pageImages";
 import { exportPdf } from "./exportPdf";
 
 // PNG 1 × 1 rouge.
@@ -70,4 +70,13 @@ describe("images du PDF", () => {
     // Pas de rectangle blanc ajouté par-dessus.
     expect(content).not.toMatch(/1 1 1 rg/);
   });
+});
+
+describe("reconnaissance d'une page scannée", () => {
+  const full: [number, number, number, number] = [0, 0, 595, 842];
+  it("image pleine page sans texte : scan", () => expect(looksScanned(0, [full], 595, 842)).toBe(true));
+  it("page courte de texte vectoriel, sans image : pas un scan", () => expect(looksScanned(19, [], 595, 842)).toBe(false));
+  it("page vide ou simple dessin : pas un scan", () => expect(looksScanned(0, [], 595, 842)).toBe(false));
+  it("petit logo sur une page sans texte : pas un scan", () => expect(looksScanned(0, [[40, 760, 140, 820]], 595, 842)).toBe(false));
+  it("scan avec une couche de texte (OCR déjà fait) : plus à proposer", () => expect(looksScanned(800, [full], 595, 842)).toBe(false));
 });

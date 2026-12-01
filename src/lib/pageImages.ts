@@ -138,3 +138,14 @@ export function removeImagesInRects(doc: PDFDocument, page: PDFPage, zones: Rect
   if (removed.length) writeContent(doc, page, bytes, removed.map((r) => ({ ...r, text: "" })));
   return results;
 }
+
+/**
+ * Une page est-elle un scan ? Presque sans texte (20 caractères au plus) ET couverte
+ * en majeure partie par une image. Une page courte de texte vectoriel (page de garde,
+ * mot de quelques lignes) ou un dessin sans image n'en est pas un.
+ */
+export function looksScanned(textChars: number, images: Rect[], pageWidth: number, pageHeight: number): boolean {
+  if (textChars > 20) return false;
+  const area = Math.abs(pageWidth * pageHeight);
+  return images.some((r) => (r[2] - r[0]) * (r[3] - r[1]) >= area * 0.5);
+}

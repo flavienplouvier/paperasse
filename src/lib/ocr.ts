@@ -34,6 +34,18 @@ async function makeWorker(lang: OcrLanguage, onLog: (status: string, progress: n
 }
 
 /** Une page contient-elle déjà du texte (sinon c'est probablement un scan) ? */
+/** La page ressemble-t-elle à un scan (presque sans texte, couverte par une image) ? */
+export async function pageLooksScanned(pdf: PDFDocumentProxy, index: number): Promise<boolean> {
+  const page = await pdf.getPage(index + 1);
+  const content = await page.getTextContent();
+  const chars = (content.items as { str?: string }[]).map((i) => i.str ?? "").join("").replace(/\s/g, "").length;
+  if (chars > 20) return false;
+  const [{ pdfjs }, { imagesFromOps, looksScanned }] = await Promise.all([import("./pdfjs"), import("./pageImages")]);
+  const list = await page.getOperatorList();
+  const [x1, y1, x2, y2] = page.view;
+  return looksScanned(chars, imagesFromOps(list.fnArray, list.argsArray, pdfjs.OPS as unknown as import("./pageImages").ImageOpCodes), x2 - x1, y2 - y1);
+}
+
 export async function pageHasText(pdf: PDFDocumentProxy, index: number): Promise<boolean> {
   const page = await pdf.getPage(index + 1);
   const content = await page.getTextContent();

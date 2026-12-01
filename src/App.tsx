@@ -41,7 +41,7 @@ import { DocumentTools, type DocTab } from "./components/DocumentTools";
 import { MobileBar } from "./components/MobileBar";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { OcrDialog } from "./components/OcrDialog";
-import { pageHasText } from "./lib/ocr";
+import { pageLooksScanned } from "./lib/ocr";
 import { addInvisibleText } from "./lib/ocrLayer";
 import { suggestFieldName } from "./lib/formFields";
 import type { ShapeId } from "./lib/shapes";
@@ -1222,13 +1222,13 @@ export default function App() {
       document.body.append(frame);
     });
 
-  // Détection des scans : aucune des premières pages ne contient de texte.
+  // Détection des scans : les premières pages sont presque sans texte et couvertes par une image.
   useEffect(() => {
     let alive = true;
     setScanned(false);
     if (!pdf || !doc?.rewritable) return;
     (async () => {
-      for (let i = 0; i < Math.min(3, pdf.numPages); i++) if (await pageHasText(pdf, i)) return;
+      for (let i = 0; i < Math.min(3, pdf.numPages); i++) if (!(await pageLooksScanned(pdf, i))) return;
       if (alive) setScanned(true);
     })().catch(() => undefined);
     return () => {
