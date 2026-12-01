@@ -1130,7 +1130,9 @@ export default function App() {
   const buildFiles = async (all: Uint8Array, name: string, format: SaveFormat, pages: number[] | null): Promise<File[]> => {
     const b = pages ? await ops.extractPages(all, pages.map((p) => p - 1)) : all;
     if (format === "pdf") return [new File([b as BlobPart], name.replace(/\.pdf$/i, "") + ".pdf", { type: "application/pdf" })];
-    const images = await pdfToImages(b, format, (n, total) => setBusy(t("Image {n}/{total}…", { n, total })));
+    // Scan : 2200 px suffisent (la photo n'a pas plus de détail) ; texte vectoriel : 3000 px, net à l'impression.
+    const maxSide = doc?.scan || doc?.images || scanned ? 2200 : 3000;
+    const images = await pdfToImages(b, format, (n, total) => setBusy(t("Image {n}/{total}…", { n, total })), maxSide);
     const names = imageNames(name, images.length, format, pages ?? undefined);
     return images.map((img, i) => new File([img], names[i], { type: img.type }));
   };

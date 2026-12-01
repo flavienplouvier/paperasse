@@ -73,8 +73,16 @@ export function imageNames(fileName: string, count: number, format: SaveFormat, 
   return count === 1 ? [`${base}.${ext}`] : Array.from({ length: count }, (_, i) => `${base}-${numbers?.[i] ?? i + 1}.${ext}`);
 }
 
-/** Rend chaque page du PDF (grand côté ≈ 2200 px, comme la numérisation) et l'encode. */
-export async function pdfToImages(bytes: Uint8Array, format: SaveFormat, onProgress?: (done: number, total: number) => void): Promise<Blob[]> {
+/**
+ * Rend chaque page du PDF et l'encode. `maxSide` : grand côté en pixels — 2200 pour un scan
+ * (la photo n'a pas plus de détail), 3000 pour un document au texte vectoriel (≈ 250 ppp en A4).
+ */
+export async function pdfToImages(
+  bytes: Uint8Array,
+  format: SaveFormat,
+  onProgress?: (done: number, total: number) => void,
+  maxSide = 2200,
+): Promise<Blob[]> {
   const { openPdf } = await import("./pdfjs");
   const pdf = await openPdf(bytes);
   try {
@@ -82,7 +90,7 @@ export async function pdfToImages(bytes: Uint8Array, format: SaveFormat, onProgr
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const flat = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: 2200 / Math.max(flat.width, flat.height) });
+      const viewport = page.getViewport({ scale: maxSide / Math.max(flat.width, flat.height) });
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
