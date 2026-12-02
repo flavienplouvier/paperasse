@@ -214,41 +214,17 @@ function rowProduct(l: Line): { ok: boolean; total?: number } {
 function amountsCheck(lines: Line[], push: Push) {
   const allText = lines.map((l) => l.text).join("\n");
   const pages = [...new Set(lines.map((l) => l.page))];
-  const rowsByPage = new Map<number, number[]>();
   const consistentLines = new Set<Line>();
 
-  // 1. Lignes de détail : quantité × prix unitaire = montant.
-  const pending: { l: Line; q: { raw: string; value: number }; p: { raw: string; value: number }; last: { raw: string; value: number } }[] = [];
+  // Lignes de détail cohérentes (quantité × prix = montant) : seulement repérées pour ne pas
+  // lire leur colonne de TVA comme un récapitulatif. Une ligne incohérente n'est plus signalée :
+  // trouver la bonne colonne (numéro « 1.1.1 », quantité, prix) est trop incertain, surtout par OCR.
   for (const l of lines) {
     if (!/\p{L}{3}/u.test(l.text) || /remise|escompte|acompte|\btota(l|ux)\b|\bnet\b|t\.?t\.?c/i.test(l.text) || hasVatWord(l.text)) continue;
-    const r = rowProduct(l);
-    if (r.ok) {
-      consistentLines.add(l);
-      rowsByPage.set(l.page, [...(rowsByPage.get(l.page) ?? []), r.total!]);
-      continue;
-    }
-    const ns = amounts(l);
-    if (ns.length !== 3) continue;
-    const [q, p, last] = ns;
-    // Paire HT / TTC sur une même ligne (« 226,80 €  272,16 € ») : pas une ligne quantité × prix.
-    if (RATES.some((r) => close(p.value * (1 + r / 100), last.value))) continue;
-    // Forme « quantité  prix unitaire  montant » : prix décimal, quantité ≥ 1, montant ≥ prix.
-    if (last.decimals === 2 && p.decimals >= 2 && q.value >= 1 && last.value >= p.value - 0.01 && Math.abs(q.value * p.value - last.value) > Math.max(0.05, last.value * 0.01))
-      pending.push({ l, q, p, last });
-  }
-  // On ne conclut que dans un tableau dont d'autres lignes se vérifient.
-  for (const { l, q, p, last } of pending) {
-    if (!(rowsByPage.get(l.page)?.length ?? 0)) continue;
-    push(
-      "row",
-      l.ocr ? "notice" : "warning",
-      t("Ligne de détail incohérente"),
-      t("Le montant d'une ligne ne correspond pas à la quantité multipliée par le prix unitaire, alors que les autres lignes du tableau se vérifient."),
-      t("{w} : {q} × {p} = {calc}, et non {shown}{o}", { w: where(l), q: q.raw, p: p.raw, calc: fmt(q.value * p.value), shown: last.raw, o: ocrNote(l) }),
-    );
+    if (rowProduct(l).ok) consistentLines.add(l);
   }
 
-  // 2. Totaux, page par page : une combinaison HT + TVA = TTC doit exister parmi les étiquettes trouvées.
+  // 1. Totaux, page par page : une combinaison HT + TVA = TTC doit exister parmi les étiquettes trouvées.
   for (const page of pages) {
     const pl = lines.filter((l) => l.page === page);
     const pick = (test: (s: string) => boolean) =>
@@ -272,26 +248,13 @@ function amountsCheck(lines: Line[], push: Push) {
         t("p. {n} : HT {ht} + TVA {tva} = {calc}, mais TTC affiché {ttc}{o}", { n: page, ht: fmt(ht[0].v), tva: fmt(tva[0].v), calc: fmt(ht[0].v + tva[0].v), ttc: fmt(ttc[0].v), o: ocr ? t(" (lu par OCR : vérifier la lecture)") : "" }),
       );
     }
-    // Somme des lignes : elle ne peut pas dépasser le total HT (ni le TTC, si les lignes sont TTC).
-    const rows = pages.filter((p) => p <= page).flatMap((p) => rowsByPage.get(p) ?? []);
-    if (ht.length === 1 && rows.length >= 2 && !/remise|escompte|option|variante|acompte/i.test(allText)) {
-      const sum = rows.reduce((a, v) => a + v, 0);
-      if (sum > ht[0].v * 1.001 + 0.01 && !ttc.some((c) => close(sum, c.v, 0.001)))
-        push(
-          "sum",
-          ht[0].l.ocr ? "notice" : "warning",
-          t("La somme des lignes dépasse le total HT"),
-          t("L'addition des montants des lignes de détail est supérieure au total HT affiché."),
-          t("p. {n} : {k} lignes, somme {sum}, total HT affiché {ht}", { n: page, k: rows.length, sum: fmt(sum), ht: fmt(ht[0].v) }),
-        );
-    }
     // Plusieurs totaux généraux différents, sans acompte ni remise.
     const totals = ttc.filter((c) => /total|net\s*[àa]\s*payer/i.test(c.l.text) && !/sous-total/i.test(c.l.text));
     if (new Set(totals.map((c) => c.v)).size > 1 && !/acompte|d[ée]j[àa] (pay|r[ée]gl)|remise|escompte|report|solde|option|variante/i.test(allText))
       push("ttc2", "notice", t("Plusieurs totaux TTC différents"), t("Le document affiche des totaux TTC ou nets à payer différents, sans acompte ni remise mentionnés."), totals.map((c) => where(c.l)).join(" ; "));
   }
 
-  // 3. Taux de TVA : périmés, et base × taux = montant de TVA sur les lignes du récapitulatif de TVA.
+  // 2. Taux de TVA : périmés, et base × taux = montant de TVA sur les lignes du récapitulatif de TVA.
   for (const l of lines) {
     const header = lines.some((o) => o.page === l.page && /taux\s*(de\s*)?t\.?v\.?a|t\.?v\.?a\s*%/i.test(o.text) && o.base > l.base && o.base - l.base < 4 * l.h);
     if (!(hasVatWord(l.text) || header) || /remise|escompte/i.test(l.text) || consistentLines.has(l)) continue;

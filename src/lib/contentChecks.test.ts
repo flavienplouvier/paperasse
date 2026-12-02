@@ -53,7 +53,7 @@ describe("contrôles de contenu", () => {
     expect(titles(toks)).toEqual([]);
   });
 
-  it("repère une ligne, une somme et des totaux incohérents", () => {
+  it("repère des totaux incohérents, sans juger les lignes de détail (colonnes incertaines)", () => {
     const toks = [
       ...row(1, 700, ["Terrassement", "40,000", "110,000", "4 900,00"]),
       ...row(1, 680, ["Fondations", "16,000", "110,000", "1 760,00"]),
@@ -62,7 +62,7 @@ describe("contrôles de contenu", () => {
       ...row(1, 540, ["Total TTC", "7 892,00"]),
     ];
     const f = contentFindings(buildLines(toks));
-    expect(f.find((x) => x.title === "Ligne de détail incohérente")?.evidence).toContain("4 400,00");
+    expect(f.some((x) => x.title === "Ligne de détail incohérente" || x.title === "La somme des lignes dépasse le total HT")).toBe(false);
     expect(f.find((x) => x.title === "Totaux incohérents")?.evidence).toContain("7 392,00");
     expect(f.find((x) => x.title === "Totaux incohérents")?.severity).toBe("warning");
   });
@@ -102,6 +102,9 @@ describe("contrôles de contenu", () => {
 
   it("ne prend pas pour des anomalies les cas réels rencontrés", () => {
     const toks = [
+      // Devis numéroté par lots : « 1.1.1 » n'est pas une quantité.
+      ...row(4, 700, ["1.1.1", "Terrassement en pleine masse", "m3", "85,00", "32,00", "2 720,00"]),
+      ...row(4, 685, ["1.1.2", "Évacuation des terres", "m3", "60,00", "18,50", "1 110,00"]),
       // IBAN masqué d'un bulletin de paie.
       ...row(1, 700, ["IBAN : FR76 3000 3015 150X XXXX XX97 977"]),
       // Colonne de TVA sur une ligne de détail cohérente (4 × 805,00 = 3 220,00).
